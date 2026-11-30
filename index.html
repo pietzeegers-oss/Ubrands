@@ -661,7 +661,7 @@ function mapSvg(PL, pl, opts={}){
   if (opts.handles){ const r = A.ritten.find(x => x.id === opts.handles), hr = opts.hr || 8*k;
     (r?.route?.[pl] || []).forEach((q,i) => { const on = i === vsel, end = i === r.route[pl].length-1;
       s += `<g data-v="${i}"><circle cx="${q[0]}" cy="${q[1]}" r="${hr*2.2}" fill="transparent"/><circle cx="${q[0]}" cy="${q[1]}" r="${on?hr*1.4:hr}" fill="${on?"#FFAB54":end?"#1B0E42":"#FFFFFF"}" stroke="${on?"#1B0E42":SCOL(r.stroom)}" stroke-width="${hr*.35}"/></g>`; }); }
-  if (opts.ghost) s += opts.ghost;
+  s += `<g id="ghostg">${opts.ghost || ""}</g>`;
   return s + `</g>`;
 }
 let ghost = "";
@@ -700,6 +700,7 @@ function loupe(ev, p){
   let top = ev.clientY - 132 - 56; if (top < 8) top = ev.clientY + 56;
   L.style.left = Math.min(innerWidth - 140, Math.max(8, ev.clientX - 66)) + "px"; L.style.top = top + "px"; L.hidden = false;
 }
+function updGhost(){ const g = $("#ghostg"); if (g) g.innerHTML = ghost; else drawMap(); }
 function loupeHide(){ const L = $("#loupe"); if (L) L.hidden = true; }
 /* uitlijnen: naar bestaande punten, en bij rechte lijnen naar 45°/90° */
 function snapPt(p, prev, skip){
@@ -735,7 +736,8 @@ function bindMap(body){
     if (ptrs.size > 2 || pinch) return;
     ignore = false;
     const p = svgPt(ev), vEl = ev.target.closest("[data-v]"), hit = ev.target.closest("[data-hit]")?.dataset.hit;
-    st = {p, sx:ev.clientX, sy:ev.clientY, lx:ev.clientX, ly:ev.clientY, moved:false, hit, v: (mode === "route" && vEl) ? +vEl.dataset.v : null, pts:[p]};
+    st = {p, sx:ev.clientX, sy:ev.clientY, lx:ev.clientX, ly:ev.clientY, moved:false, hit, v: null, pts:[p]};
+    if (mode === "route" && vEl){ const r = activeR(), n = r?.route?.[plan]?.length || 0, vi = +vEl.dataset.v; if (vi !== n-1 || drawStyle === "recht") st.v = vi; }
     if (mode === "route"){ const r = activeR(); if (r){ r.route ||= {huidig:[],nieuw:[]}; r.route[plan] ||= []; st.snap = JSON.stringify(r.route[plan]); } }
     if (["route","zone","s5","kruis","schaal"].includes(mode)) loupe(ev, p);
   };
@@ -753,23 +755,26 @@ function bindMap(body){
     const p = svgPt(ev), k = K() / Math.sqrt(zoom);
     if (mode === "route"){
       const r = activeR(); if (!r) return; const R = r.route[plan];
-      if (st.v != null){ if (!st.moved) return; R[st.v] = r1(snapPt(p, null, [r.id, st.v])); drawMap(); loupe(ev, R[st.v]); return; }
+      if (st.v != null){ if (!st.moved) return; const q = r1(snapPt(p, null, [r.id, st.v])); st.vp = q;
+        const nb = [R[st.v-1], q, R[st.v+1]].filter(Boolean);
+        ghost = `<polyline points="${nb.map(x => x.join(",")).join(" ")}" fill="none" stroke="#1B0E42" stroke-width="${3*k}" stroke-dasharray="${6*k} ${4*k}"/><circle cx="${q[0]}" cy="${q[1]}" r="${7*k}" fill="#FFAB54" stroke="#1B0E42" stroke-width="${1.5*k}"/>`;
+        updGhost(); loupe(ev, q); return; }
       if (drawStyle === "vrij"){
         if (!st.moved) { loupe(ev, p); return; }
         const last = st.pts.at(-1); if (d2(last,p) > 3 / scr()) st.pts.push(p);
         const pre = R.slice(-1);
-        ghost = `<polyline points="${pre.concat(st.pts).map(q => q.join(",")).join(" ")}" fill="none" stroke="${SCOL(r.stroom)}" stroke-width="${4*k}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${6*k} ${4*k}"/>`;
-        drawMap(); loupe(ev, p);
+        ghost = `<polyline points="${pre.concat(st.pts).map(q => q.join(",")).join(" ")}" fill="none" stroke="${SCOL(r.stroom)}" stroke-width="${5*k}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        updGhost(); loupe(ev, p);
       } else {
         const prev = R.at(-1), q = snapPt(p, prev);
         ghost = (prev ? `<line x1="${prev[0]}" y1="${prev[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${SCOL(r.stroom)}" stroke-width="${4*k}" stroke-linecap="round" stroke-dasharray="${6*k} ${4*k}"/>` : "") + `<circle cx="${q[0]}" cy="${q[1]}" r="${6*k}" fill="#FFAB54" stroke="#1B0E42" stroke-width="${1.5*k}"/>`;
-        drawMap(); loupe(ev, q);
+        updGhost(); loupe(ev, q);
       }
     } else if (mode === "zone"){
       if (!st.moved) return;
-      const [x0,y0] = st.p; ghost = `<rect x="${Math.min(x0,p[0])}" y="${Math.min(y0,p[1])}" width="${Math.abs(p[0]-x0)}" height="${Math.abs(p[1]-y0)}" fill="#FFAB54" fill-opacity=".2" stroke="#1B0E42" stroke-dasharray="${6*k} ${4*k}" stroke-width="${2*k}"/>`; drawMap(); loupe(ev, p);
+      const [x0,y0] = st.p; ghost = `<rect x="${Math.min(x0,p[0])}" y="${Math.min(y0,p[1])}" width="${Math.abs(p[0]-x0)}" height="${Math.abs(p[1]-y0)}" fill="#FFAB54" fill-opacity=".2" stroke="#1B0E42" stroke-dasharray="${6*k} ${4*k}" stroke-width="${2*k}"/>`; updGhost(); loupe(ev, p);
     } else if (["s5","kruis","schaal"].includes(mode)){
-      ghost = `<circle cx="${p[0]}" cy="${p[1]}" r="${6*k}" fill="#FFAB54" stroke="#1B0E42" stroke-width="${1.5*k}"/>`; drawMap(); loupe(ev, p);
+      ghost = `<circle cx="${p[0]}" cy="${p[1]}" r="${6*k}" fill="#FFAB54" stroke="#1B0E42" stroke-width="${1.5*k}"/>`; updGhost(); loupe(ev, p);
     } else if (mode === "pan" && st.moved){
       const [kind,id] = st.hit.split(":"); const arr = kind==="zone"?PL.zones:kind==="s5"?PL.s5:PL.kruis;
       const o = arr.find(x => x.id===id); if (!o) return;
@@ -794,7 +799,7 @@ function bindMap(body){
     if (mode === "route"){
       const r = activeR(); if (!r){ drawMap(); return; } const R = r.route[plan];
       if (s0.v != null){
-        if (s0.moved){ undo.push(s0.snap); vsel = null; touchA(); }
+        if (s0.moved && s0.vp){ undo.push(s0.snap); R[s0.v] = s0.vp; vsel = null; touchA(); }
         else vsel = vsel === s0.v ? null : s0.v;
         drawMap(); renderHint(body); return;
       }
