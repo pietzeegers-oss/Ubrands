@@ -26,6 +26,7 @@
   color-scheme:light;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{background:var(--cream);color:var(--text)}
 body{margin:0;-webkit-tap-highlight-color:transparent;font-family:var(--f);font-size:15px;line-height:1.45;padding-bottom:40px}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--dark)}
@@ -117,7 +118,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--te
 .chips button{min-height:34px;padding:4px 12px;font-size:14px}
 .metingen{display:flex;flex-wrap:wrap;gap:6px}
 .metingen span{display:inline-flex;align-items:center;gap:4px;background:var(--white);border:1px solid var(--sand);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px;color:var(--dark)}
-.metingen button{min-height:26px;min-width:26px;padding:0;border:0;background:none;color:var(--coral-d)}
+.metingen button{min-height:34px;min-width:34px;font-size:15px;padding:0;border:0;background:none;color:var(--coral-d)}
 .sk-nodig{background:#2F7D4F}.sk-verbeteren{background:var(--orange);color:var(--dark)}.sk-verspilling{background:var(--coral)}
 .hbchart{width:100%;height:auto;display:block}
 .sect{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px dashed var(--sand)}
@@ -180,7 +181,10 @@ tfoot td{font-weight:700;border-bottom:0}
 .notice{background:var(--white);border:1px solid var(--orange);border-left:6px solid var(--orange);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--dark)}
 .empty{border:2px dashed var(--sand);border-radius:14px;padding:22px;text-align:center;color:var(--text)}
 .confirm{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
-.toast{pointer-events:none;position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--dark);color:var(--cream);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
+.toast button{pointer-events:auto;margin-left:10px;min-height:32px;padding:4px 14px;background:var(--orange);border-color:var(--orange);color:var(--dark);font-weight:700}
+.undo{background:none;border:1px solid var(--mute);color:var(--cream);min-height:34px;padding:4px 12px;font-size:14px;margin-left:auto}
+.undo + .savest{margin-left:8px}
+.toast{pointer-events:none;display:flex;align-items:center;position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--dark);color:var(--cream);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
 @media (max-width:600px){h1{font-size:22px}.crumbs a.hide-s{display:none}.savest{display:none}}
 @media (prefers-reduced-motion:no-preference){.pcard,.rit{transition:border-color .15s}}
 </style>
@@ -189,7 +193,7 @@ tfoot td{font-weight:700;border-bottom:0}
 <div class="top"><div class="wrap">
   <a class="mark" href="#projecten" aria-label="Alle projecten"><i>U</i><span>Brands</span></a>
   <nav class="crumbs" id="crumbs" aria-label="Kruimelpad"></nav>
-  <span class="savest" id="savest"></span>
+  <button class="undo" id="undoBtn" hidden aria-label="Laatste wijziging ongedaan maken">↶ Ongedaan</button><span class="savest" id="savest"></span>
 </div></div>
 <main class="wrap" id="app"><div class="empty">Projecten laden…</div></main>
 <div class="toast" id="toast" hidden></div>
@@ -205,7 +209,8 @@ const uid = () => Math.random().toString(36).slice(2,8) + Date.now().toString(36
 const fmt = (n, d=0) => Number.isFinite(n) ? n.toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d}) : "–";
 const today = () => new Date().toISOString().slice(0,10);
 const app = $("#app");
-function toast(t){ const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 2800); }
+function toast(t, withUndo){ const e = $("#toast"); e.textContent = t; if (withUndo){ const b = document.createElement("button"); b.textContent = "Ongedaan"; b.onclick = () => { e.hidden = true; undoLast(); }; e.append(b); } e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, withUndo ? 6000 : 2800); }
+const gewist = t => toast(t, true);
 
 const STROMEN = [
   ["mens","Mens","var(--s-mens)","#FF574E"],
@@ -356,7 +361,8 @@ async function openProject(id){
   view = "project"; render();
 }
 async function openAnalysis(id){
-  if (!A || A.id !== id){
+  const fresh = !A || A.id !== id;
+  if (fresh){
     A = await store.get("analyses", id); if (!A){ go("projecten"); return; }
     openRit = null; sel = null; mode = "pan";
     if (A.type === "heartbeat"){ A.stappen ||= []; A.omstellingen ||= []; tab = "stappen"; }
@@ -368,9 +374,24 @@ async function openAnalysis(id){
     }
   }
   if (!P || P.id !== A.projectId) P = await store.get("projecten", A.projectId) || {id:A.projectId, naam:"Project", klant:"", locatie:""};
-  view = "analyse"; render();
+  view = "analyse"; if (fresh) histReset(); render(); updUndo();
 }
-function touchA(){ queue("analyses", A); }
+/* Ongedaan maken: elke wijziging aan een analyse bewaart de vorige stand (snelle opeenvolgende wijzigingen, zoals typen, tellen als één stap) */
+let hist = [], lastState = null, lastPush = 0;
+function histReset(){ hist = []; lastState = A ? JSON.stringify(A) : null; lastPush = 0; updUndo(); }
+function updUndo(){ const b = $("#undoBtn"); if (b) b.hidden = !(view === "analyse" && hist.length); }
+function touchA(){
+  const now = Date.now();
+  const typing = window.event?.type === "input";
+  if (lastState && (!typing || now - lastPush > 1500)){ hist.push(lastState); if (hist.length > 40) hist.shift(); }
+  lastPush = typing ? now : 0; lastState = JSON.stringify(A); queue("analyses", A); updUndo();
+}
+function undoLast(){
+  if (!hist.length || view !== "analyse") return;
+  const snap = hist.pop(); A = JSON.parse(snap); lastState = snap; lastPush = 0; queue("analyses", A);
+  undo = []; vsel = null; sel = null; ghost = "";
+  render(); updUndo(); toast("Ongedaan gemaakt.");
+}
 function touchP(){ queue("projecten", P); }
 
 function crumbs(){
@@ -381,7 +402,7 @@ function crumbs(){
   c.innerHTML = s;
 }
 function render(){
-  crumbs();
+  crumbs(); updUndo();
   if (view === "projecten") renderProjects();
   else if (view === "project") renderProject();
   else renderAnalysis();
@@ -578,14 +599,14 @@ function bindRitlog(body){
       toast(`Gemeten: ${fmtT(sec)}. Mediaan nu ${fmtT(tijdRit(r))}.`); if (sec > 3600) toast(`Let op: deze meting duurde ${fmtT(sec)}. Wis hem als je vergeten was te stoppen.`);
     }
     else if (act === "annmeet"){ r.lopend = null; touchA(); redraw(r); }
-    else if (act === "delmeet"){ r.metingen.splice(+b.dataset.i, 1); r.aantal = Math.max(0, (+r.aantal||0) - 1); touchA(); redraw(r); }
+    else if (act === "delmeet"){ const m = r.metingen.splice(+b.dataset.i, 1)[0]; r.aantal = Math.max(0, (+r.aantal||0) - 1); touchA(); redraw(r); gewist(`Meting ${fmtT(m?.sec)} gewist.`); }
     else if (act === "soort"){ r.soort = r.soort === b.dataset.v ? null : b.dataset.v; if (r.soort !== "verspilling") r.redenen = []; touchA(); redraw(r); }
     else if (act === "reden"){ const v = b.dataset.v; r.redenen ||= []; r.redenen = r.redenen.includes(v) ? r.redenen.filter(x => x !== v) : r.redenen.concat(v); touchA(); redraw(r); }
     else if (act === "heen" || act === "terug"){ r[act] = r[act] === b.dataset.v ? null : b.dataset.v; touchA(); redraw(r); }
     else if (act === "addstop"){ (r.stops ||= []).push({id:uid(), reden:"Wachten", notitie:""}); touchA(); redraw(r); }
-    else if (act === "delstop"){ r.stops = r.stops.filter(x => x.id !== b.closest("[data-sid]").dataset.sid); touchA(); redraw(r); }
+    else if (act === "delstop"){ r.stops = r.stops.filter(x => x.id !== b.closest("[data-sid]").dataset.sid); touchA(); redraw(r); gewist("Stop gewist."); }
     else if (act === "drawH" || act === "drawN"){ activeRit = r.id; plan = act==="drawH" ? "huidig" : "nieuw"; mode = "route"; tab = "kaart"; renderAnalysis(); }
-    else if (act === "delrit") confirmIn(b.parentElement, "Wissen?", () => { A.ritten = A.ritten.filter(x => x !== r); if (activeRit===r.id) activeRit = A.ritten[0]?.id||null; openRit = null; touchA(); renderRitlog(body); });
+    else if (act === "delrit"){ A.ritten = A.ritten.filter(x => x !== r); if (activeRit===r.id) activeRit = A.ritten[0]?.id||null; openRit = null; touchA(); renderRitlog(body); gewist(`Rittype R${r.nr} gewist.`); }
   };
   list.onkeydown = e => { if ((e.key==="Enter"||e.key===" ") && e.target.matches("[data-act=toggle][role=button]")){ e.preventDefault(); e.target.click(); } };
 }
@@ -657,9 +678,9 @@ function renderHint(body){
     const seg = document.createElement("span"); seg.className = "seg"; seg.setAttribute("role","group"); seg.setAttribute("aria-label","Tekenwijze");
     for (const [k,l] of [["recht","Rechte lijnen"],["vrij","Vrij tekenen"]]){ const b = document.createElement("button"); b.textContent = l; b.className = drawStyle===k ? "on" : ""; b.onclick = () => { drawStyle = k; renderHint(body); }; seg.append(b); }
     const dv = document.createElement("button"); dv.textContent = "Punt wissen"; dv.className = "danger"; dv.hidden = vsel == null;
-    dv.onclick = () => { if (vsel == null) return; undo.push(JSON.stringify(r.route[plan])); r.route[plan].splice(vsel, 1); vsel = null; touchA(); drawMap(); renderHint(body); };
+    dv.onclick = () => { if (vsel == null) return; undo.push(JSON.stringify(r.route[plan])); r.route[plan].splice(vsel, 1); vsel = null; touchA(); drawMap(); renderHint(body); gewist("Punt gewist."); };
     const c = document.createElement("span"); c.className = "confirm";
-    const cl = document.createElement("button"); cl.className = "ghost danger"; cl.textContent = "Route wissen"; cl.onclick = () => confirmIn(c, "Route wissen?", () => { undo.push(JSON.stringify(r.route[plan])); r.route[plan] = []; vsel = null; touchA(); renderKaart(body); });
+    const cl = document.createElement("button"); cl.className = "ghost danger"; cl.textContent = "Route wissen"; cl.onclick = () => { undo.push(JSON.stringify(r.route[plan])); r.route[plan] = []; vsel = null; touchA(); renderKaart(body); gewist("Route gewist."); };
     c.append(cl);
     const tip = document.createElement("span"); tip.className = "muted"; tip.style.flexBasis = "100%";
     tip.textContent = drawStyle === "recht" ? "Tik punt voor punt (recht op 45° en 90°). Vinger vasthouden en schuiven geeft een vergrootglas. Twee vingers: zoomen." : "Teken met je vinger, of tik losse punten. Sleep een bolletje om het te verplaatsen. Twee vingers: zoomen.";
@@ -875,10 +896,10 @@ function bindMap(body){
       if (calib.length >= 2) calib = []; calib.push(p); drawMap(); renderHint(body);
     } else if (mode === "gum" && !s0.moved && s0.hit){
       const [kind,id] = s0.hit.split(":");
-      if (kind === "rit"){ const r = A.ritten.find(x => x.id===id); if (r){ r.route[plan] = []; toast(`Route R${r.nr} gewist op deze plattegrond.`); } }
+      if (kind === "rit"){ const r = A.ritten.find(x => x.id===id); if (r){ r.route[plan] = []; } }
       else { const key = kind==="zone"?"zones":kind; PL[key] = PL[key].filter(x => x.id !== id); }
       if (sel && sel.id === id) sel = null;
-      touchA(); drawMap(); renderSel(body);
+      touchA(); drawMap(); renderSel(body); gewist(kind === "rit" ? "Route gewist." : "Gewist.");
     } else drawMap();
   };
   svg.onpointerup = end; svg.onpointercancel = end;
@@ -901,10 +922,10 @@ function renderSel(body, focus){
   const obj = () => sel.kind==="zone" ? PL.zones.find(x => x.id===sel.id) : sel.kind==="s5" ? PL.s5.find(x => x.id===sel.id) : PL.kruis.find(x => x.id===sel.id);
   for (const k of ["label","kleur","soort","notitie"]) { const el = $("#sl_"+k); if (el) el.oninput = () => { obj()[k] = el.value; touchA(); drawMap(); }; }
   $("#sl_x").onclick = () => { sel = null; drawMap(); renderSel(body); };
-  $("#sl_del").onclick = () => confirmIn($("#sl_dw"), "Zeker?", () => {
+  $("#sl_del").onclick = () => {
     if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (r) r.route[plan] = []; }
     else { const key = sel.kind==="zone"?"zones":sel.kind; PL[key] = PL[key].filter(x => x.id !== sel.id); }
-    sel = null; touchA(); drawMap(); renderSel(body); });
+    sel = null; touchA(); drawMap(); renderSel(body); gewist("Gewist."); };
   if ($("#sl_edit")) $("#sl_edit").onclick = () => { openRit = sel.id; tab = "ritlog"; renderAnalysis(); };
   if ($("#sl_draw")) $("#sl_draw").onclick = () => { activeRit = sel.id; mode = "route"; sel = null; renderKaart(body); };
   if (focus){ const i = $("#sl_label") || $("#sl_notitie"); if (i){ i.focus({preventScroll:true}); i.select?.(); } box.scrollIntoView({block:"nearest"}); }
@@ -1419,29 +1440,29 @@ function bindHB(body){
       case "snelstap": { A.stappen.push(newStap(A, b.dataset.v)); touchA(); rerender(); return; }
       case "snelalle": { for (const n of STAP_SNEL) A.stappen.push(newStap(A, n)); touchA(); rerender(); return; }
       case "toggle": { openStap = openStap === st.id ? null : st.id; rerender(); return; }
-      case "delstap": confirmIn(b.parentElement, "Stap wissen?", () => { A.stappen = A.stappen.filter(x => x !== st); openStap = null; touchA(); rerender(); }); return;
+      case "delstap": A.stappen = A.stappen.filter(x => x !== st); openStap = null; touchA(); rerender(); gewist(`Stap ${st.naam || ""} gewist.`); return;
       case "meetc": if (!canStart()) return; st.lopend = Date.now(); break;
       case "stopc": { if (!st.lopend) return; const sec = durSec(st.lopend); st.cycli.push({start:st.lopend, sec}); st.lopend = null;
         toast(`Cyclus ${fmtT(sec)}. Mediaan ${fmtT(median(st.cycli.map(c => c.sec)))} (${st.cycli.length} van 10–20).`); break; }
       case "annc": st.lopend = null; break;
-      case "delc": st.cycli.splice(i, 1); break;
+      case "delc": st.cycli.splice(i, 1); touchA(); rerender(); gewist("Cyclus gewist."); return;
       case "turfstil": st.stil.push({reden:b.dataset.v, start:Date.now(), sec:null}); toast(`Stilstand geturfd: ${b.dataset.v}.`); break;
       case "meetstil": if (!canStart()) return; st.lopendStil = Date.now(); break;
       case "stopstil": { if (!st.lopendStil) return; const sec = durSec(st.lopendStil); st.stil.push({reden:b.dataset.v, start:st.lopendStil, sec}); st.lopendStil = null; toast(`Stilstand ${fmtT(sec)}: ${b.dataset.v}.`); break; }
       case "annstil": st.lopendStil = null; break;
-      case "delstil": st.stil.splice(i, 1); break;
+      case "delstil": st.stil.splice(i, 1); touchA(); rerender(); gewist("Stilstand gewist."); return;
       case "tstart": st.tellingen.push({t:Date.now(), n:0}); break;
       case "tel": { const n = parseFloat(val("tel")); if (!(n >= 0)){ toast("Vul eerst het aantal in."); $('[data-in="tel"]', b.closest("[data-sid]"))?.focus(); return; } st.tellingen.push({t:Date.now(), n}); break; }
-      case "deltel": st.tellingen.splice(i, 1); break;
+      case "deltel": st.tellingen.splice(i, 1); touchA(); rerender(); gewist("Telling gewist."); return;
       case "vrd": { const n = parseFloat(val("vrd")); if (!(n >= 0)){ toast("Vul eerst het aantal in."); return; } st.voorraad.push({t:Date.now(), n}); break; }
-      case "delvrd": st.voorraad.splice(i, 1); break;
+      case "delvrd": st.voorraad.splice(i, 1); touchA(); rerender(); gewist("Tussenvoorraad gewist."); return;
       case "baan": st.batchAan = Date.now(); break;
       case "bweg": st.batchWeg = Date.now(); break;
-      case "breset": st.batchAan = st.batchWeg = null; break;
+      case "breset": st.batchAan = st.batchWeg = null; touchA(); rerender(); gewist("Batchtijden gewist."); return;
       case "meetom": { if (!canStart()) return; A.omstellingen.push({id:uid(), van:val("omvan"), naar:val("omnaar"), lopend:Date.now(), start:null, sec:null}); break; }
       case "stopom": { const o = A.omstellingen.find(x => x.lopend); if (!o) return; o.start = o.lopend; o.sec = durSec(o.lopend); o.lopend = null; toast(`Omstelling ${fmtT(o.sec)}.`); break; }
       case "annom": A.omstellingen = A.omstellingen.filter(x => !x.lopend); break;
-      case "delom": A.omstellingen.splice(i, 1); break;
+      case "delom": A.omstellingen.splice(i, 1); touchA(); rerender(); gewist("Omstelling gewist."); return;
       default: return;
     }
     touchA(); rerender();
@@ -1455,6 +1476,7 @@ function bindHB(body){
   catch(e){ console.error(e); app.innerHTML = `<div class="notice">De opslag op dit apparaat is niet beschikbaar (${esc(e?.message||"onbekend")}). Gebruik je een privévenster? Open de app dan in een gewoon venster.</div>`; return; }
   try{ if (navigator.storage?.persist) persisted = await navigator.storage.persisted() || await navigator.storage.persist(); }catch(e){}
   savest("opgeslagen op dit apparaat");
+  $("#undoBtn").onclick = undoLast;
   readyResolve();
   route();
 })();
