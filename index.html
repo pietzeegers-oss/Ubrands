@@ -118,6 +118,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--te
 .chips button{min-height:34px;padding:4px 12px;font-size:14px}
 .metingen{display:flex;flex-wrap:wrap;gap:6px}
 .metingen span{display:inline-flex;align-items:center;gap:4px;background:var(--white);border:1px solid var(--sand);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px;color:var(--dark)}
+.metingen span.afw{border-color:var(--orange);background:#FFF1DE;border-width:2px}
 .metingen button{min-height:34px;min-width:34px;font-size:15px;padding:0;border:0;background:none;color:var(--coral-d)}
 .sk-nodig{background:#2F7D4F}.sk-verbeteren{background:var(--orange);color:var(--dark)}.sk-verspilling{background:var(--coral)}
 .hbchart{width:100%;height:auto;display:block}
@@ -209,7 +210,7 @@ const uid = () => Math.random().toString(36).slice(2,8) + Date.now().toString(36
 const fmt = (n, d=0) => Number.isFinite(n) ? n.toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d}) : "–";
 const today = () => new Date().toISOString().slice(0,10);
 const app = $("#app");
-function toast(t, withUndo){ const e = $("#toast"); e.textContent = t; if (withUndo){ const b = document.createElement("button"); b.textContent = "Ongedaan"; b.onclick = () => { e.hidden = true; undoLast(); }; e.append(b); } e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, withUndo ? 6000 : 2800); }
+function toast(t, withUndo, btn){ const e = $("#toast"); e.textContent = t; if (withUndo){ btn ||= ["Ongedaan", undoLast]; const b = document.createElement("button"); b.textContent = btn[0]; b.onclick = () => { e.hidden = true; btn[1](); }; e.append(b); } e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, withUndo ? 8000 : 2800); }
 const gewist = t => toast(t, true);
 
 const STROMEN = [
@@ -374,7 +375,7 @@ async function openAnalysis(id){
     }
   }
   if (!P || P.id !== A.projectId) P = await store.get("projecten", A.projectId) || {id:A.projectId, naam:"Project", klant:"", locatie:""};
-  view = "analyse"; if (fresh) histReset(); render(); updUndo();
+  view = "analyse"; if (fresh) histReset(); render(); updUndo(); checkLang();
 }
 /* Ongedaan maken: elke wijziging aan een analyse bewaart de vorige stand (snelle opeenvolgende wijzigingen, zoals typen, tellen als één stap) */
 let hist = [], lastState = null, lastPush = 0;
@@ -522,7 +523,7 @@ function ritHtml(r){
     <div class="rit-h"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span>
       <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(r.naam || "Nieuw rittype")} <span class="pill soft">${SNAME(r.stroom)}</span></b><small>${r.soort?`<span class="pill sk-${r.soort}" style="margin-right:4px">${SKNAME(r.soort)}</span>`:""}${esc(sub || "Tik om in te vullen")}</small></div>
       <div class="counter"><button data-act="min" aria-label="Eén rit minder">−</button><span class="n num">${+r.aantal||0}</span><button class="plus" data-act="plus" aria-label="Turven: één rit erbij">+1</button>${r.lopend?"":`<button class="meet" data-act="meet" aria-label="Rit meten: start">Meet</button>`}</div>
-      ${r.lopend?`<div class="loopt"><b>Meting loopt sinds ${klok(r.lopend)}</b><button class="pri" data-act="stopmeet">Stop</button><button class="ghost" data-act="annmeet">Annuleren</button><span class="muted">Stop telt als één rit.</span></div>`:""}</div>`;
+      ${r.lopend?`<div class="loopt">${langTekst(r.lopend)}<b>Meting loopt sinds ${klok(r.lopend)}</b><button class="pri" data-act="stopmeet">Stop</button><button class="ghost" data-act="annmeet">Annuleren</button><span class="muted">Stop telt als één rit.</span></div>`:""}</div>`;
   if (open){
     s += `<div class="rit-b">
       <div class="fields">
@@ -535,7 +536,7 @@ function ritHtml(r){
         ${r.metingen?.length ? `<div class="f"><span>Tijd per rit (mediaan)</span><b style="color:var(--dark);font-size:17px;min-height:40px;display:flex;align-items:center" class="num">${fmtT(tijdRit(r))}</b></div>` : `<label class="f">Tijd per rit (sec)<input data-k="tijdSec" type="number" inputmode="numeric" min="0" value="${esc(r.tijdSec??"")}" placeholder="of tik op Meet"></label>`}
         <label class="f">Afstand enkele reis, zelf (m)<input data-k="afstandZelf" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(r.afstandZelf??"")}" placeholder="geschat"></label>
       </div>
-      ${r.metingen?.length ? `<div class="stack" style="gap:6px"><h3>Gemeten tijden (${r.metingen.length})</h3><div class="metingen">${r.metingen.map((m,i) => `<span class="num">${klok(m.start).slice(0,5)} · ${fmtT(m.sec)}<button data-act="delmeet" data-i="${i}" aria-label="Meting wissen">✕</button></span>`).join("")}</div><span class="muted">Wissen haalt ook die rit van de teller af.</span></div>` : ""}
+      ${r.metingen?.length ? `<div class="stack" style="gap:6px"><h3>Gemeten tijden (${r.metingen.length})</h3><div class="metingen">${r.metingen.map((m,i) => { const af = afwijkend(m.sec, r.metingen.map(x => x.sec)); return `<span class="num ${af?"afw":""}">${af?"⚠ ":""}${klok(m.start).slice(0,5)} · ${fmtT(m.sec)}<button data-act="delmeet" data-i="${i}" aria-label="Meting wissen">✕</button></span>`; }).join("")}</div>${r.metingen.some(m => afwijkend(m.sec, r.metingen.map(x => x.sec))) ? AFW_UITLEG : ""}<span class="muted">Wissen haalt ook die rit van de teller af.</span></div>` : ""}
       <label class="check"><input type="checkbox" data-k="heenTerug" ${r.heenTerug?"checked":""}> Heen en terug (afstand telt dubbel)</label>
       <div class="stack" style="gap:6px"><h3>Soort rit</h3>
         <div class="chips">${SOORT.map(([k,l]) => `<button data-act="soort" data-v="${k}" class="${r.soort===k?"on":""}">${l}</button>`).join("")}</div>
@@ -596,7 +597,7 @@ function bindRitlog(body){
     else if (act === "stopmeet"){
       if (!r.lopend) return; const sec = Math.round((Date.now() - r.lopend)/1000);
       (r.metingen ||= []).push({start:r.lopend, sec}); r.lopend = null; r.aantal = (+r.aantal||0) + 1; touchA(); redraw(r);
-      toast(`Gemeten: ${fmtT(sec)}. Mediaan nu ${fmtT(tijdRit(r))}.`); if (sec > 3600) toast(`Let op: deze meting duurde ${fmtT(sec)}. Wis hem als je vergeten was te stoppen.`);
+      toast(`Gemeten: ${fmtT(sec)}. Mediaan nu ${fmtT(tijdRit(r))}.`); naStop(sec, () => { r.metingen.pop(); r.aantal = Math.max(0, (+r.aantal||0) - 1); });
     }
     else if (act === "annmeet"){ r.lopend = null; touchA(); redraw(r); }
     else if (act === "delmeet"){ const m = r.metingen.splice(+b.dataset.i, 1)[0]; r.aantal = Math.max(0, (+r.aantal||0) - 1); touchA(); redraw(r); gewist(`Meting ${fmtT(m?.sec)} gewist.`); }
@@ -1181,17 +1182,27 @@ window.addEventListener("resize", () => { if (view==="analyse" && tab==="kaart")
 
 /* ================= gedeeld: meten, turven, tellen (voor elk analysetype) ================= */
 // Een meting = alleen een starttijd bewaren. Bij Stop wordt de duur berekend. Er loopt niets op de achtergrond.
-function anyLopend(A){
+function lopendeMetingen(A){
   const out = [];
-  for (const r of A.ritten||[]) if (r.lopend) out.push(`R${r.nr}`);
-  for (const st of A.stappen||[]){ if (st.lopend) out.push(st.naam || "stap"); if (st.lopendStil) out.push((st.naam || "stap") + " (stilstand)"); }
-  for (const o of A.omstellingen||[]) if (o.lopend) out.push("omstelling");
+  for (const r of A.ritten||[]) if (r.lopend) out.push({label:`R${r.nr}`, start:r.lopend});
+  for (const st of A.stappen||[]){ if (st.lopend) out.push({label:st.naam || "stap", start:st.lopend}); if (st.lopendStil) out.push({label:(st.naam || "stap") + " (stilstand)", start:st.lopendStil}); }
+  for (const o of A.omstellingen||[]) if (o.lopend) out.push({label:"omstelling", start:o.lopend});
   return out;
 }
+const anyLopend = A => lopendeMetingen(A).map(x => x.label);
 function canStart(){ const l = anyLopend(A); if (l.length){ toast(`Stop eerst de meting die loopt bij ${l[0]}.`); return false; } return true; }
+/* vergeten te stoppen? alleen gecontroleerd bij openen, terugkeren naar de app en bij Stop; er loopt geen timer */
+const LANG = 45 * 60;
+const teLang = start => start && (Date.now() - start) / 1000 > LANG;
+const langTekst = start => teLang(start) ? `<b style="color:var(--coral-d);flex-basis:100%">Loopt al ${fmtT(durSec(start))}. Vergeten te stoppen? Tik Annuleren als dat zo is.</b>` : "";
+function checkLang(){ if (view !== "analyse" || !A) return; const l = lopendeMetingen(A).find(x => teLang(x.start)); if (l){ toast(`De meting bij ${l.label} loopt al ${fmtT(durSec(l.start))}. Vergeten te stoppen?`); render(); } }
+function naStop(sec, wis){ if (sec > LANG) toast(`Let op: deze meting duurde ${fmtT(sec)}. Vergeten te stoppen?`, true, ["Wis deze meting", () => { wis(); touchA(); render(); toast("Meting gewist.", true); }]); }
+/* afwijkende meting: meer dan 2× of minder dan de helft van de mediaan (vanaf 3 metingen) */
+function afwijkend(sec, all){ if (sec == null || all.length < 3) return false; const m = median(all); return m > 0 && (sec > 2*m || sec < m/2); }
+const AFW_UITLEG = `<span class="muted">Oranje = wijkt sterk af van de rest (meer dan 2× of minder dan de helft van de mediaan). Klopt hij niet, wis hem met ✕.</span>`;
 const durSec = start => Math.round((Date.now() - start) / 1000);
 const geleden = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "net" : m < 60 ? `${m} min geleden` : `${Math.floor(m/60)} u ${m%60} min geleden`; };
-const tijdChips = (list, act, extra="") => `<div class="metingen">${list.map((m,i) => `<span class="num">${m.start||m.t?klok(m.start||m.t).slice(0,5)+" · ":""}${m.label?esc(m.label)+" · ":""}${m.sec!=null?fmtT(m.sec):(m.n!=null?esc(m.n):"geturfd")}<button data-act="${act}" data-i="${i}" ${extra} aria-label="Wissen">✕</button></span>`).join("")}</div>`;
+const tijdChips = (list, act, extra="", vgl) => `<div class="metingen">${list.map((m,i) => `<span class="num ${vgl && afwijkend(m.sec, vgl) ? "afw" : ""}">${vgl && afwijkend(m.sec, vgl) ? "⚠ " : ""}${m.start||m.t?klok(m.start||m.t).slice(0,5)+" · ":""}${m.label?esc(m.label)+" · ":""}${m.sec!=null?fmtT(m.sec):(m.n!=null?esc(m.n):"geturfd")}<button data-act="${act}" data-i="${i}" ${extra} aria-label="Wissen">✕</button></span>`).join("")}</div>`;
 const enk = E => ({stuks:"stuk", dozen:"doos", pallets:"pallet", batches:"batch", flessen:"fles", potten:"pot"})[String(E).toLowerCase()] || E;
 const fmtU = (n, d=0) => n == null ? "–" : fmt(n, d);
 
@@ -1277,8 +1288,8 @@ function stapHtml(st){
     <div class="rit-h"><span class="nr">S${st.nr}</span>
       <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(st.naam || "Nieuwe stap")}</b><small>${esc(sub)}</small></div>
       <div class="counter">${st.lopend || st.lopendStil ? "" : `<button class="meet" data-act="meetc">Meet cyclus</button>`}</div>
-      ${st.lopend ? `<div class="loopt"><b>Cyclus loopt sinds ${klok(st.lopend)}</b><button class="pri" data-act="stopc">Stop</button><button class="ghost" data-act="annc">Annuleren</button><span class="muted">${c.n} van 10–20 gemeten</span></div>` : ""}
-      ${st.lopendStil ? `<div class="loopt"><b>Stilstand sinds ${klok(st.lopendStil)}. Stop met reden:</b><div class="chips">${STILREDEN.map(x => `<button class="pri" data-act="stopstil" data-v="${x}">${x}</button>`).join("")}</div><button class="ghost" data-act="annstil">Annuleren</button></div>` : ""}
+      ${st.lopend ? `<div class="loopt">${langTekst(st.lopend)}<b>Cyclus loopt sinds ${klok(st.lopend)}</b><button class="pri" data-act="stopc">Stop</button><button class="ghost" data-act="annc">Annuleren</button><span class="muted">${c.n} van 10–20 gemeten</span></div>` : ""}
+      ${st.lopendStil ? `<div class="loopt">${langTekst(st.lopendStil)}<b>Stilstand sinds ${klok(st.lopendStil)}. Stop met reden:</b><div class="chips">${STILREDEN.map(x => `<button class="pri" data-act="stopstil" data-v="${x}">${x}</button>`).join("")}</div><button class="ghost" data-act="annstil">Annuleren</button></div>` : ""}
     </div>`;
   if (open){
     const T = st.tellingen;
@@ -1289,7 +1300,7 @@ function stapHtml(st){
       </div></div>
       <div class="sect"><h3>Cyclustijd <span class="pill ${c.n>=10?"":"o"}">${c.n} van 10–20</span></h3>
         <div class="dist"><div><small>Mediaan per cyclus</small><b class="num">${fmtT(c.med)}</b></div><div><small>Per ${enk(E)} (technisch)</small><b class="num">${fmtT(c.per)}</b></div></div>
-        ${st.cycli.length ? tijdChips(st.cycli, "delc") : `<span class="muted">Tik op Meet cyclus als een cyclus begint, en op Stop als de volgende begint.</span>`}</div>
+        ${st.cycli.length ? tijdChips(st.cycli, "delc", "", st.cycli.map(c => c.sec)) + (st.cycli.some(c => afwijkend(c.sec, st.cycli.map(x => x.sec))) ? AFW_UITLEG : "") : `<span class="muted">Tik op Meet cyclus als een cyclus begint, en op Stop als de volgende begint.</span>`}</div>
       <div class="sect"><h3>Stilstand</h3>
         <span class="muted">Tik een reden om te turven, of meet de duur.</span>
         <div class="chips">${STILREDEN.map(x => `<button data-act="turfstil" data-v="${x}">+1 ${x}${c.reden[x]?` (${c.reden[x].n})`:""}</button>`).join("")}</div>
@@ -1316,9 +1327,9 @@ function renderOmstel(body){
   const S = hbStats(A), E = esc(A.eenheid || "stuks"), lop = A.omstellingen.find(o => o.lopend);
   let s = `<div class="stack">
   <section class="card stack"><h2>Omstellingen</h2><p class="muted" style="margin:0">Meet van het laatste goede product A tot het eerste goede product B.</p>
-    ${lop ? `<div class="loopt"><b>Omstelling ${esc(lop.van||"A")} → ${esc(lop.naar||"B")} loopt sinds ${klok(lop.lopend)}</b><button class="pri" data-act="stopom">Stop</button><button class="ghost" data-act="annom">Annuleren</button></div>`
+    ${lop ? `<div class="loopt">${langTekst(lop.lopend)}<b>Omstelling ${esc(lop.van||"A")} → ${esc(lop.naar||"B")} loopt sinds ${klok(lop.lopend)}</b><button class="pri" data-act="stopom">Stop</button><button class="ghost" data-act="annom">Annuleren</button></div>`
       : `<div class="fields"><label class="f">Van product (A)<input data-in="omvan" placeholder="bv. 250 ml"></label><label class="f">Naar product (B)<input data-in="omnaar" placeholder="bv. 500 ml"></label></div><div class="row"><button class="meet dark" data-act="meetom">Meet omstelling</button></div>`}
-    ${S.om.length ? `<div class="tscroll"><table><thead><tr><th>Start</th><th>Van → naar</th><th class="r">Duur</th><th></th></tr></thead><tbody>${A.omstellingen.map((o,i) => o.sec==null ? "" : `<tr><td>${klok(o.start).slice(0,5)}</td><td>${esc(o.van||"A")} → ${esc(o.naar||"B")}</td><td class="r num">${fmtT(o.sec)}</td><td class="r"><button class="ghost danger" data-act="delom" data-i="${i}" aria-label="Wissen">✕</button></td></tr>`).join("")}</tbody></table></div><span class="muted">Mediaan: ${fmtT(S.omMed)}</span>` : ""}
+    ${S.om.length ? `<div class="tscroll"><table><thead><tr><th>Start</th><th>Van → naar</th><th class="r">Duur</th><th></th></tr></thead><tbody>${A.omstellingen.map((o,i) => o.sec==null ? "" : `<tr><td>${klok(o.start).slice(0,5)}</td><td>${esc(o.van||"A")} → ${esc(o.naar||"B")}</td><td class="r num">${afwijkend(o.sec, S.om.map(x => x.sec)) ? "⚠ " : ""}${fmtT(o.sec)}</td><td class="r"><button class="ghost danger" data-act="delom" data-i="${i}" aria-label="Wissen">✕</button></td></tr>`).join("")}</tbody></table></div><span class="muted">Mediaan: ${fmtT(S.omMed)}</span>` : ""}
   </section>
   <section class="card stack"><h2>Doorlooptijd</h2>
     <p class="muted" style="margin:0">Volg een gemarkeerde batch: tik per stap op "Batch komt aan" en "Batch gaat weg" (in het tabblad Stappen).</p>
@@ -1443,12 +1454,12 @@ function bindHB(body){
       case "delstap": A.stappen = A.stappen.filter(x => x !== st); openStap = null; touchA(); rerender(); gewist(`Stap ${st.naam || ""} gewist.`); return;
       case "meetc": if (!canStart()) return; st.lopend = Date.now(); break;
       case "stopc": { if (!st.lopend) return; const sec = durSec(st.lopend); st.cycli.push({start:st.lopend, sec}); st.lopend = null;
-        toast(`Cyclus ${fmtT(sec)}. Mediaan ${fmtT(median(st.cycli.map(c => c.sec)))} (${st.cycli.length} van 10–20).`); break; }
+        toast(`Cyclus ${fmtT(sec)}. Mediaan ${fmtT(median(st.cycli.map(c => c.sec)))} (${st.cycli.length} van 10–20).`); touchA(); rerender(); naStop(sec, () => st.cycli.pop()); return; }
       case "annc": st.lopend = null; break;
       case "delc": st.cycli.splice(i, 1); touchA(); rerender(); gewist("Cyclus gewist."); return;
       case "turfstil": st.stil.push({reden:b.dataset.v, start:Date.now(), sec:null}); toast(`Stilstand geturfd: ${b.dataset.v}.`); break;
       case "meetstil": if (!canStart()) return; st.lopendStil = Date.now(); break;
-      case "stopstil": { if (!st.lopendStil) return; const sec = durSec(st.lopendStil); st.stil.push({reden:b.dataset.v, start:st.lopendStil, sec}); st.lopendStil = null; toast(`Stilstand ${fmtT(sec)}: ${b.dataset.v}.`); break; }
+      case "stopstil": { if (!st.lopendStil) return; const sec = durSec(st.lopendStil); st.stil.push({reden:b.dataset.v, start:st.lopendStil, sec}); st.lopendStil = null; toast(`Stilstand ${fmtT(sec)}: ${b.dataset.v}.`); touchA(); rerender(); naStop(sec, () => st.stil.pop()); return; }
       case "annstil": st.lopendStil = null; break;
       case "delstil": st.stil.splice(i, 1); touchA(); rerender(); gewist("Stilstand gewist."); return;
       case "tstart": st.tellingen.push({t:Date.now(), n:0}); break;
@@ -1460,7 +1471,7 @@ function bindHB(body){
       case "bweg": st.batchWeg = Date.now(); break;
       case "breset": st.batchAan = st.batchWeg = null; touchA(); rerender(); gewist("Batchtijden gewist."); return;
       case "meetom": { if (!canStart()) return; A.omstellingen.push({id:uid(), van:val("omvan"), naar:val("omnaar"), lopend:Date.now(), start:null, sec:null}); break; }
-      case "stopom": { const o = A.omstellingen.find(x => x.lopend); if (!o) return; o.start = o.lopend; o.sec = durSec(o.lopend); o.lopend = null; toast(`Omstelling ${fmtT(o.sec)}.`); break; }
+      case "stopom": { const o = A.omstellingen.find(x => x.lopend); if (!o) return; o.start = o.lopend; o.sec = durSec(o.lopend); o.lopend = null; toast(`Omstelling ${fmtT(o.sec)}.`); touchA(); rerender(); naStop(o.sec, () => { A.omstellingen = A.omstellingen.filter(x => x.id !== o.id); }); return; }
       case "annom": A.omstellingen = A.omstellingen.filter(x => !x.lopend); break;
       case "delom": A.omstellingen.splice(i, 1); touchA(); rerender(); gewist("Omstelling gewist."); return;
       default: return;
@@ -1477,6 +1488,7 @@ function bindHB(body){
   try{ if (navigator.storage?.persist) persisted = await navigator.storage.persisted() || await navigator.storage.persist(); }catch(e){}
   savest("opgeslagen op dit apparaat");
   $("#undoBtn").onclick = undoLast;
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkLang(); });
   readyResolve();
   route();
 })();
