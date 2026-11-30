@@ -567,13 +567,18 @@ function renderRitlog(body){
       <label class="f">Datum meting<input id="a_datum" type="date" value="${esc(A.datum)}"></label>
       <label class="f">Observator<input id="a_observator" value="${esc(A.observator)}"></label>
     </div>
+    <div class="stack" style="gap:6px;margin-top:10px"><b style="color:var(--dark)">Meetvenster</b><span class="muted">Van hoe laat tot hoe laat heb je gekeken? Mag ook achteraf. Nodig voor ritten en meters per uur.</span>
+      <div class="row"><label class="f" style="width:130px">Van<input id="a_vVan" type="time" value="${esc(A.vVan||"")}"></label><label class="f" style="width:130px">Tot<input id="a_vTot" type="time" value="${esc(A.vTot||"")}"></label>${A.ritten.some(r => tijden(r).length) ? `<button id="vTik" style="align-self:flex-end">Eerste en laatste tik overnemen</button>` : ""}</div>
+      <details><summary class="muted" style="cursor:pointer">Andere tijden per stroom (optioneel)</summary><div class="stack" style="gap:6px;margin-top:8px">${STROMEN.map(([k,l,,col]) => `<div class="row"><span style="min-width:100px"><i class="dot" style="background:${col};margin-right:6px"></i>${l}</span><input type="time" data-vs="${k}:van" value="${esc(A.vStroom?.[k]?.van||"")}" style="width:120px" aria-label="${l} van"><input type="time" data-vs="${k}:tot" value="${esc(A.vStroom?.[k]?.tot||"")}" style="width:120px" aria-label="${l} tot"></div>`).join("")}<span class="muted">Leeg = het algemene venster.</span></div></details></div>
     <label class="f" style="margin-top:10px">Notities (product, batch, bijzonderheden)<textarea id="a_notities" rows="2">${esc(A.notities)}</textarea></label>
   </details>
   <div class="row between"><div><h2>Ritlog</h2><span class="muted">Eén regel per rittype. Elke keer dat de rit gebeurt: turf met +1, of tik Meet en Stop om de tijd te meten.</span></div><button class="pri" id="newRit">Nieuw rittype</button></div>`;
   if (!A.ritten.length) s += `<div class="empty"><h3>Nog geen ritten</h3><p>Maak een rittype aan voor elke route die je ziet, bijvoorbeeld “Grondstof van magazijn naar menger”.</p></div>`;
   s += `<div class="stack" id="ritlist">` + A.ritten.map(ritHtml).join("") + `</div></div>`;
   body.innerHTML = s;
-  for (const k of ["naam","datum","observator","notities"]) $("#a_"+k).oninput = e => { A[k] = e.target.value; touchA(); if (k==="naam"){ crumbs(); $("h1").textContent = A.naam; } };
+  $$("[data-vs]").forEach(i => i.oninput = () => { const [st,w] = i.dataset.vs.split(":"); A.vStroom ||= {}; (A.vStroom[st] ||= {})[w] = i.value; touchA(); });
+  if ($("#vTik")) $("#vTik").onclick = () => { if (vensterUitTikken()){ touchA(); renderRitlog(body); const d = $("details.card", body); if (d) d.open = true; toast(`Meetvenster ${A.vVan} tot ${A.vTot}.`); } };
+  for (const k of ["naam","datum","observator","notities","vVan","vTot"]) $("#a_"+k).oninput = e => { A[k] = e.target.value; touchA(); if (k==="naam"){ crumbs(); $("h1").textContent = A.naam; } };
   $("#newRit").onclick = () => { const r = newRit(A); A.ritten.push(r); openRit = r.id; activeRit = r.id; touchA(); renderRitlog(body); setTimeout(() => { const i = $(`[data-rid="${r.id}"] [data-k="naam"]`); i && (i.focus(), i.scrollIntoView({block:"center"})); }, 30); };
   bindRitlog(body);
 }
@@ -586,6 +591,30 @@ function hulpmiddelen(){ const eigen = A.ritten.map(r => String(r.hulpmiddel||""
 function kiesHtml(r, k, label, list, vb){ const v = String(r[k]||"").trim();
   return `<div class="kies"><label class="f">${label}<input data-k="${k}" value="${esc(r[k])}" placeholder="${list.length ? "Tik hieronder, of typ een nieuwe" : "Typ hier, " + vb}"></label>${list.length ? `<div class="chips">${list.map(x => `<button data-act="kies" data-f="${k}" data-v="${esc(x)}" class="${x===v?"on":""}">${esc(x)}</button>`).join("")}</div>` : ""}</div>`; }
 let noteRit = null;
+/* meetvenster (van–tot, ook achteraf in te vullen; per stroom optioneel anders) en tijdstippen van elke rit */
+const ROLLEN = ["Operator","Heftruckchauffeur","Magazijnmedewerker"];
+function rollen(){ const eigen = A.ritten.map(r => String(r.wie||"").trim()).filter(t => t && !ROLLEN.includes(t)); return [...ROLLEN, ...new Set(eigen)]; }
+const hm = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t||"")); return m ? +m[1]*60 + +m[2] : null; };
+const hmTxt = m => `${String(Math.floor(m/60)%24).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
+function venster(stroom){ const o = A.vStroom?.[stroom] || {}, van = hm(o.van) ?? hm(A.vVan), tot = hm(o.tot) ?? hm(A.vTot);
+  if (van == null || tot == null) return null; let d = tot - van; if (d <= 0) d += 1440; return {van, tot, min:d, eigen: !!(hm(o.van) != null || hm(o.tot) != null)}; }
+const tijden = r => [...(r.tikken||[]), ...(r.metingen||[]).map(m => m.start)].filter(Boolean).sort((a,b) => a-b);
+function vensterUitTikken(){ const all = A.ritten.flatMap(tijden); if (!all.length) return false;
+  const d0 = new Date(Math.min(...all)), d1 = new Date(Math.max(...all)), a = d0.getHours()*60 + d0.getMinutes(), b = d1.getHours()*60 + d1.getMinutes() + 1;
+  A.vVan = hmTxt(Math.floor(a/5)*5); A.vTot = hmTxt(Math.ceil(b/5)*5); return true; }
+function kwartierChart(){
+  const pts = A.ritten.flatMap(r => tijden(r).map(t => [t, r.stroom])); if (!pts.length) return "";
+  const t0 = Math.min(...pts.map(x => x[0])), t1 = Math.max(...pts.map(x => x[0])), stap = (t1 - t0) > 12*3600000 ? 3600000 : 900000;
+  const b0 = Math.floor(t0/stap), nB = Math.floor(t1/stap) - b0 + 1, B = Array.from({length:nB}, () => ({}));
+  for (const [t,st] of pts){ const x = B[Math.floor(t/stap) - b0]; x[st] = (x[st]||0) + 1; }
+  const max = Math.max(1, ...B.map(x => Object.values(x).reduce((a,b) => a+b, 0)));
+  const W = 640, H = 200, L = 30, bw = (W - L - 10) / nB, y = v => 170 - v / max * 150;
+  let g = `<svg class="hbchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ritten per ${stap === 900000 ? "kwartier" : "uur"}">`;
+  for (const v of [0, max]) g += `<text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-family="Fustat,Arial" font-size="12" fill="#A49FB3">${v}</text><line x1="${L}" y1="${y(v)}" x2="${W-10}" y2="${y(v)}" stroke="#E6DDCF"/>`;
+  B.forEach((x,i) => { let acc = 0; for (const [k,,,col] of STROMEN){ const v = x[k] || 0; if (!v) continue; g += `<rect x="${L + i*bw + 1}" y="${y(acc+v)}" width="${Math.max(1, bw-2)}" height="${y(acc)-y(acc+v)}" fill="${col}"/>`; acc += v; }
+    const every = Math.ceil(nB / 8); if (i % every === 0){ const d = new Date((b0+i)*stap); g += `<text x="${L + i*bw}" y="188" font-family="Fustat,Arial" font-size="12" fill="#5F567B">${hmTxt(d.getHours()*60 + d.getMinutes())}</text>`; } });
+  return g + `</svg>`;
+}
 /* afstand uit de getekende lijn: verhouding meters/lengte uit je eigen ingevulde ritten (tekening hoeft niet op schaal); alleen ter controle */
 function lijnSchat(){
   const PL = A.plans.huidig, rows = A.ritten.map(r => { const pts = r.route?.huidig || [], px = pts.length > 1 ? lenPx(pts) : null, zelf = +r.afstandZelf > 0 ? +r.afstandZelf : null; return {r, px, zelf, ratio: px && zelf ? zelf/px : null}; });
@@ -615,6 +644,7 @@ function ritHtml(r){
       ${kiesHtml(r, "van", "Van", stations(), "bv. Magazijn")}
       ${kiesHtml(r, "naar", "Naar", stations(), "bv. Menger")}
       ${kiesHtml(r, "hulpmiddel", "Hulpmiddel", hulpmiddelen(), "bv. Heftruck")}
+      ${kiesHtml(r, "wie", "Wie doet de rit (optioneel)", rollen(), "bv. Operator")}
       ${r.metingen?.length ? `<div class="stack" style="gap:6px"><h3>Gemeten tijden (${r.metingen.length})</h3><div class="metingen">${r.metingen.map((m,i) => { const af = afwijkend(m.sec, r.metingen.map(x => x.sec)); return `<span class="num ${af?"afw":""}">${af?"⚠ ":""}${klok(m.start).slice(0,5)} · ${fmtT(m.sec)}<button data-act="delmeet" data-i="${i}" aria-label="Meting wissen">✕</button></span>`; }).join("")}</div>${r.metingen.some(m => afwijkend(m.sec, r.metingen.map(x => x.sec))) ? AFW_UITLEG : ""}<span class="muted">Wissen haalt ook die rit van de teller af.</span></div>` : ""}
       <label class="check"><input type="checkbox" data-k="heenTerug" ${r.heenTerug?"checked":""}> Heen en terug (afstand telt dubbel)</label>
       <div class="stack" style="gap:6px"><h3>Soort rit</h3>
@@ -669,7 +699,7 @@ function bindRitlog(body){
     const b = e.target.closest("[data-act]"); if (!b) return; const r = R(b); if (!r) return;
     const act = b.dataset.act;
     if (act === "toggle"){ openRit = openRit === r.id ? null : r.id; activeRit = r.id; renderRitlog(body); if (openRit) setTimeout(() => $(`[data-rid="${r.id}"]`)?.scrollIntoView({block:"nearest"}), 20); }
-    else if (act === "plus" || act === "min"){ r.aantal = Math.max(0, (+r.aantal||0) + (act==="plus"?1:-1)); touchA(); redraw(r); if (act==="plus" && navigator.vibrate) try{ navigator.vibrate(15); }catch(_){} }
+    else if (act === "plus" || act === "min"){ if (act === "plus") (r.tikken ||= []).push(Date.now()); else if (+r.aantal > 0) r.tikken?.pop(); r.aantal = Math.max(0, (+r.aantal||0) + (act==="plus"?1:-1)); touchA(); redraw(r); if (act==="plus" && navigator.vibrate) try{ navigator.vibrate(15); }catch(_){} }
     else if (act === "meet"){
       if (!canStart()) return;
       r.lopend = Date.now(); touchA(); redraw(r);
@@ -1168,7 +1198,10 @@ function stats(){
     (r.metingen||[]).forEach(m => { if (!geldig(m.sec)) neg.push([nm, `meting van ${klok(m.start).slice(0,5)} (${fmtT(m.sec)}) genegeerd: ${m.sec < 1 ? "0 seconden" : "langer dan 45 min"}`]); });
   }
   const ax = autoKruis(A, "huidig"), axN = autoKruis(A, "nieuw");
-  return {per, N, M, MN, mFor, T, ax, axN, sk, LEEG, vr, NM, MI, LK, NT, neg};
+  for (const [k,p] of Object.entries(per)) if (p.n > 0 && !venster(k)) neg.push([SNAME(k), "geen meetvenster (van–tot); ritten en meters per uur niet te berekenen"]);
+  const zonder = A.ritten.reduce((a,r) => a + Math.max(0, (+r.aantal||0) - tijden(r).length), 0); if (zonder) neg.push(["Tijdstippen", `${zonder} ${zonder===1?"rit":"ritten"} zonder tijdstip (aantal met de hand ingevuld); niet in ritten per kwartier`]);
+  const wie = {}; for (const r of A.ritten){ const w = String(r.wie||"").trim(); if (!w) continue; const c = ritCalc(A, r), x = wie[w] ||= {types:0, n:0, m:0, t:0}; x.types++; x.n += c.n; x.m += c.totaal; x.t += c.tijdTotaal; }
+  return {per, N, M, MN, mFor, T, ax, axN, sk, LEEG, vr, NM, MI, LK, NT, neg, wie};
 }
 function pairKey(a,b){ return [a,b].sort().join("|"); }
 function renderUitkomst(body){
@@ -1211,6 +1244,12 @@ function renderUitkomst(body){
   s += `<section class="card stack"><h2>Ritlog per rittype</h2><div class="tscroll"><table><thead><tr><th>Nr</th><th>Rittype</th><th>Stroom</th><th>Van → naar</th><th>Hulpmiddel</th><th>Soort</th><th class="r">Aantal</th><th class="r">Tijd/rit</th><th>H/T</th><th class="r">m zelf</th><th class="r">m app</th><th class="r">m nieuw</th><th class="r">m totaal</th><th class="r">Stops</th></tr></thead><tbody>`;
   s += A.ritten.map(r => { const c = ritCalc(A, r); return `<tr><td>R${r.nr}</td><td>${esc(r.naam)}</td><td>${SNAME(r.stroom)}</td><td>${esc([r.van,r.naar].filter(Boolean).join(" → "))}</td><td>${esc(r.hulpmiddel)}</td><td>${r.soort?SKNAME(r.soort):"–"}</td><td class="r num">${c.n}</td><td class="r num">${fmtT(c.tijd)}${r.metingen?.length?` <span class="muted">(${r.metingen.length}×)</span>`:""}</td><td>${r.heenTerug?"ja":"nee"}</td><td class="r num">${c.zelf!=null?fmt(c.zelf,1):"–"}</td><td class="r num">${c.app!=null?fmt(c.app,1):"–"}</td><td class="r num">${c.nieuw!=null?fmt(c.nieuw,1):"–"}</td><td class="r num">${fmt(c.totaal,0)}</td><td class="r num">${(r.stops||[]).length}</td></tr>`; }).join("") || `<tr><td colspan="14" class="muted">Nog geen ritten.</td></tr>`;
   s += `</tbody></table></div></section>`;
+  // per uur, per kwartier, per functie
+  { const rows = Object.entries(S.per).filter(([,p]) => p.n > 0);
+    s += `<section class="card stack"><h2>Per uur (meetvenster)</h2>${rows.some(([k]) => venster(k)) ? `<div class="tscroll"><table><thead><tr><th>Stroom</th><th>Venster</th><th class="r">Ritten</th><th class="r">Ritten per uur</th><th class="r">Meters per uur</th></tr></thead><tbody>${rows.map(([k,p]) => { const v = venster(k); return `<tr><td><span class="row" style="gap:6px"><i class="dot" style="background:${SCOL(k)}"></i>${SNAME(k)}</span></td><td>${v ? `${hmTxt(v.van)}–${hmTxt(v.tot)} (${fmt(v.min/60,1)} u)` : `<span class="muted">niet ingevuld</span>`}</td><td class="r num">${p.n}</td><td class="r num">${v ? fmt(p.n/(v.min/60),1) : "–"}</td><td class="r num">${v && p.m > 0 ? fmt(p.m/(v.min/60),0) : "–"}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="notice">Vul bij Ritlog › Gegevens meting het meetvenster in (van hoe laat tot hoe laat je hebt gekeken). Dan rekent de app ritten en meters per uur uit.</div>`}</section>`; }
+  { const ch = kwartierChart(), mt = A.ritten.reduce((a,r) => a + tijden(r).length, 0);
+    if (ch) s += `<section class="card stack"><h2>Ritten door de tijd</h2>${ch}<div class="legend" style="border:0;padding:0">${STROMEN.map(x => `<span><i class="dot" style="background:${x[3]}"></i>${x[1]}</span>`).join("")}</div><span class="muted">${mt} van ${S.N} ritten hebben een tijdstip (elke +1 en elke meting). Met de hand ingevulde aantallen hebben geen tijdstip.</span></section>`; }
+  if (Object.keys(S.wie).length) s += `<section class="card stack"><h2>Per functie</h2><div class="tscroll"><table><thead><tr><th>Wie</th><th class="r">Rittypes</th><th class="r">Ritten</th><th class="r">Meters</th><th class="r">Tijd onderweg</th></tr></thead><tbody>${Object.entries(S.wie).sort((a,b) => b[1].m - a[1].m).map(([w,x]) => `<tr><td>${esc(w)}</td><td class="r num">${x.types}</td><td class="r num">${x.n}</td><td class="r num">${fmt(x.m,0)}</td><td class="r num">${x.t ? fmt(x.t/60,0) + " min" : "–"}</td></tr>`).join("")}</tbody></table></div>${A.ritten.some(r => leeg(r.wie)) ? `<span class="muted">${A.ritten.filter(r => leeg(r.wie)).length} rittype(s) zonder "wie"; die staan hier niet in.</span>` : ""}</section>`;
   // kruisingen
   const pairs = {}; for (const x of S.ax){ const key = pairKey(x.a.stroom, x.b.stroom); pairs[key] = (pairs[key]||0) + 1; }
   const pairsN = {}; for (const x of S.axN){ const key = pairKey(x.a.stroom, x.b.stroom); pairsN[key] = (pairsN[key]||0) + 1; }
@@ -1232,6 +1271,7 @@ function md(){
   L.push(`# Spaghetti-analyse: ${A.naam}`, "");
   L.push(`- Klant: ${P.klant||"-"}`, `- Locatie: ${P.locatie||"-"}`, `- Project: ${P.naam||"-"}`, `- Datum meting: ${A.datum||"-"}`, `- Observator: ${A.observator||"-"}`);
   if (A.notities) L.push(`- Notities: ${A.notities.replace(/\n/g," ")}`);
+  L.push(`- Meetvenster: ${A.vVan && A.vTot ? `${A.vVan} tot ${A.vTot}` : "niet ingevuld"}${Object.entries(A.vStroom||{}).filter(([,o]) => o.van || o.tot).map(([k,o]) => `; ${SNAME(k)}: ${o.van||A.vVan||"?"} tot ${o.tot||A.vTot||"?"}`).join("")}`);
   L.push(`- Schaal huidige plattegrond: ${PLh.ppm?"ingesteld":"niet ingesteld"}${PLh.img?"":" (raster)"}; nieuwe plattegrond: ${PLn.ppm?"ingesteld":"niet ingesteld"}`, "");
   L.push("Uitleg: afstanden in meters. 'm zelf' is door de observator geschat, 'm app' is gemeten op de getekende route op schaal (enkele reis). 'm totaal' = afstand enkele reis (zelf, anders app) × 2 bij heen en terug × aantal. 'm nieuw' is dezelfde route op de plattegrond van de nieuwe situatie. Tijd per rit is de mediaan van de gemeten ritten (start/stop), anders een ingevulde schatting. 'Soort' is de indeling door de observator: nodig, te verbeteren of verspilling. Dit is een meting van de huidige situatie, zonder aannames.", "");
   L.push("Alle kerncijfers zijn alleen berekend uit betrouwbare gegevens. Wat niet meetelt, staat onder 'Niet meegeteld' onderaan.", "");
@@ -1248,6 +1288,12 @@ function md(){
   if (Object.keys(S.vr).length) t(["Reden verspilling","Meters"], Object.entries(S.vr).sort((a,b)=>b[1]-a[1]).map(([k,m]) => [k, fmt(m,0)]));
   L.push("## Meters en gebruik per stroom", "");
   t(["Stroom","Rittypes","Ritten","Aandeel ritten","Meters huidig","Meters nieuw","Tijd (min)"], Object.entries(S.per).filter(([,p]) => p.types).map(([k,p]) => [SNAME(k), p.types, p.n, fmt(S.N?p.n/S.N*100:0,0)+"%", fmt(p.m,0), p.nNieuw?fmt(p.mN,0):"-", p.t?fmt(p.t/60,0):"-"]));
+  L.push("## Per uur (meetvenster)", "");
+  t(["Stroom","Venster","Duur (u)","Ritten","Ritten per uur","Meters (met bekende afstand)","Meters per uur"], Object.entries(S.per).filter(([,p]) => p.n > 0).map(([k,p]) => { const v = venster(k); return [SNAME(k), v ? `${hmTxt(v.van)}-${hmTxt(v.tot)}` : "niet ingevuld", v ? fmt(v.min/60,2) : "-", p.n, v ? fmt(p.n/(v.min/60),1) : "-", fmt(p.m,0), v && p.m > 0 ? fmt(p.m/(v.min/60),0) : "-"]; }));
+  { const all = A.ritten.flatMap(r => tijden(r).map(x => [x, r])); if (all.length){ const q = {}; for (const [x,r] of all){ const d = new Date(x), k = hmTxt(d.getHours()*60 + Math.floor(d.getMinutes()/15)*15); (q[k] ||= {})[r.stroom] = (q[k][r.stroom]||0) + 1; }
+    L.push("## Ritten per kwartier (uit de tijdstippen)", "", `${all.length} van ${S.N} ritten hebben een tijdstip. Alle tijdstippen staan in ${slug(A.naam)}-tijdstippen.csv.`, "");
+    t(["Kwartier vanaf", ...STROMEN.map(x => x[1]), "Totaal"], Object.keys(q).sort().map(k => [k, ...STROMEN.map(x => q[k][x[0]] || 0), Object.values(q[k]).reduce((a,b) => a+b, 0)])); } }
+  if (Object.keys(S.wie).length){ L.push("## Per functie (wie doet de rit)", ""); t(["Wie","Rittypes","Ritten","Meters","Tijd onderweg (min)"], Object.entries(S.wie).map(([w,x]) => [w, x.types, x.n, fmt(x.m,0), x.t ? fmt(x.t/60,0) : "-"])); }
   L.push("## Ritlog", "");
   t(["Nr","Rittype","Stroom","Soort","Redenen verspilling","Van","Naar","Hulpmiddel","Aantal","Heen en terug","Heen","Terug","Tijd per rit (s)","Gemeten ritten","m zelf","m app","m nieuw","m totaal","Stops","Opmerking"],
     A.ritten.map(r => { const c = ritCalc(A, r); return ["R"+r.nr, r.naam, SNAME(r.stroom), r.soort?SKNAME(r.soort):"-", (r.redenen||[]).join(", ")||"-", r.van, r.naar, r.hulpmiddel, c.n, r.heenTerug?"ja":"nee", r.heen||"-", r.heenTerug?(r.terug||"-"):"-", c.tijd!=null?Math.round(c.tijd):"-", r.metingen?.length||0, c.zelf!=null?fmt(c.zelf,1):"-", c.app!=null?fmt(c.app,1):"-", c.nieuw!=null?fmt(c.nieuw,1):"-", fmt(c.totaal,0), (r.stops||[]).map(s => s.reden + (s.notitie?` (${s.notitie})`:"")).join("; ") || "-", r.opmerking||"-"]; }));
@@ -1266,6 +1312,7 @@ function md(){
   L.push("- plattegrond-huidig-met-routes.png en plattegrond-nieuw-met-routes.png: routes per stroom (kleur), lijndikte = aantal ritten, met zones, 5S-locaties en kruisingen.");
   L.push("- plattegrond-…-drukte.png: drukte-kaart, per vak het aantal ritten dat erdoorheen gaat (heen en terug dubbel); oranje = rustig, rood = drukst.");
   L.push("- plattegrond-…-kaal.jpg: de plattegrond zonder tekeningen, om zelf een kaart op te maken.");
+  L.push("- …-tijdstippen.csv: elk tijdstip van een +1 (geturfd) en elke meting (gemeten), met stroom en wie.");
   L.push("- …-routes.json: per rittype de routepunten in pixels en meters, het aantal ritten (voor lijndikte), stroom, soort en afstand.", "");
   L.push("## Vraag aan Claude", "");
   L.push("Werk deze meting uit tot een spaghetti-analyse in de Ubrands-stijl: titel = onderwerp, ondertitel = conclusie in één zin, korte concrete zinnen, bron per observatie (data / vloer / gesprek). Geef: 1) de drukste stromen en routes, 2) de grootste loopafstanden en waar die vandaan komen, 3) kruisingen en veiligheidsrisico's, 4) stops, verspilling (soort rit, redenen, leeg rijden) en wat die zeggen, 5) verschil met de nieuwe situatie, 6) verbeterpunten ingedeeld als quick win (Q), verbeterlijn (L), doen als het past (P) en niet nu (N). Doe geen aannames die niet uit de data volgen; benoem ontbrekende gegevens (zie Volledigheid). Gebruik de bijgevoegde plattegronden en routes.json voor een kaart met lijndikte naar volume.");
@@ -1273,8 +1320,8 @@ function md(){
 }
 function csv(){
   const q = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
-  const rows = [["Nr","Rittype","Stroom","Soort","Redenen verspilling","Van","Naar","Hulpmiddel","Aantal","Heen en terug","Heen","Terug","Tijd per rit (s)","Gemeten ritten","m zelf","m app","m nieuw","m totaal","Stops","Opmerking"]];
-  for (const r of A.ritten){ const c = ritCalc(A, r); rows.push(["R"+r.nr, r.naam, SNAME(r.stroom), r.soort?SKNAME(r.soort):"", (r.redenen||[]).join(", "), r.van, r.naar, r.hulpmiddel, c.n, r.heenTerug?"ja":"nee", r.heen||"", r.heenTerug?(r.terug||""):"", c.tijd!=null?Math.round(c.tijd):"", r.metingen?.length||0, c.zelf!=null?fmt(c.zelf,1):"", c.app!=null?fmt(c.app,1):"", c.nieuw!=null?fmt(c.nieuw,1):"", fmt(c.totaal,0), (r.stops||[]).map(s => s.reden).join(", "), r.opmerking]); }
+  const rows = [["Nr","Rittype","Stroom","Soort","Redenen verspilling","Van","Naar","Hulpmiddel","Wie","Aantal","Heen en terug","Heen","Terug","Tijd per rit (s)","Gemeten ritten","m zelf","m app","m nieuw","m totaal","Stops","Opmerking"]];
+  for (const r of A.ritten){ const c = ritCalc(A, r); rows.push(["R"+r.nr, r.naam, SNAME(r.stroom), r.soort?SKNAME(r.soort):"", (r.redenen||[]).join(", "), r.van, r.naar, r.hulpmiddel, r.wie||"", c.n, r.heenTerug?"ja":"nee", r.heen||"", r.heenTerug?(r.terug||""):"", c.tijd!=null?Math.round(c.tijd):"", r.metingen?.length||0, c.zelf!=null?fmt(c.zelf,1):"", c.app!=null?fmt(c.app,1):"", c.nieuw!=null?fmt(c.nieuw,1):"", fmt(c.totaal,0), (r.stops||[]).map(s => s.reden).join(", "), r.opmerking]); }
   return "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n");
 }
 function renderExport(body){
@@ -1322,6 +1369,13 @@ async function makeZip(files){
   const e = new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,csize,true); e.setUint32(16,off,true);
   return new Blob([...parts, ...central, e.buffer], {type:"application/zip"});
 }
+function tijdCsv(){
+  const rows = [["Rittype","Naam","Stroom","Wie","Datum","Tijd","Soort","Duur (s)"]], d = x => new Date(x).toLocaleDateString("sv-SE");
+  for (const r of A.ritten){ for (const x of r.tikken||[]) rows.push(["R"+r.nr, r.naam, SNAME(r.stroom), r.wie||"", d(x), klok(x), "geturfd", ""]);
+    for (const m of r.metingen||[]) rows.push(["R"+r.nr, r.naam, SNAME(r.stroom), r.wie||"", d(m.start), klok(m.start), "gemeten", m.sec]); }
+  rows.splice(1, rows.length, ...rows.slice(1).sort((a,b) => (a[4]+a[5]).localeCompare(b[4]+b[5])));
+  return csvOut(rows);
+}
 function routesJson(){
   const plan = pl => { const PL = A.plans[pl]; return { beeld: PL.img ? `plattegrond-${pl}-kaal.jpg` : null, breedte_px: PL.w, hoogte_px: PL.h, px_per_meter: PL.ppm || null, schaal_ingesteld: !!PL.ppm && !!PL.img,
     zones: PL.zones.map(z => ({naam:z.label, x:z.x, y:z.y, b:z.w, h:z.h})), s5_locaties: PL.s5.map(m => ({naam:m.label, x:m.x, y:m.y})), kruisingen: PL.kruis.map((m,i) => ({nr:"K"+(i+1), soort:KNAME(m.soort), toelichting:m.notitie||"", x:m.x, y:m.y})) }; };
@@ -1329,7 +1383,7 @@ function routesJson(){
   return JSON.stringify({ app:"ubrands-analyses", soort:"spaghetti", analyse:A.naam, klant:P.klant, locatie:P.locatie, datum:A.datum,
     uitleg:"Coördinaten in pixels van het plattegrondbeeld (oorsprong linksboven) en in meters. 'aantal' is het aantal geobserveerde ritten: gebruik dit voor de lijndikte. Bij heen_en_terug telt elke rit twee keer de afstand.",
     plattegronden: { huidig: plan("huidig"), nieuw: plan("nieuw") },
-    ritten: A.ritten.map(r => { const c = ritCalc(A, r); return { nr:"R"+r.nr, naam:r.naam, stroom:SNAME(r.stroom), kleur:SCOL(r.stroom), soort:r.soort?SKNAME(r.soort):null, redenen:r.redenen||[], van:r.van, naar:r.naar, hulpmiddel:r.hulpmiddel, aantal:c.n, heen_en_terug:!!r.heenTerug, heen:r.heen, terug:r.heenTerug?r.terug:null, afstand_enkel_m:c.enkel, afstand_bron:c.bron, meters_totaal:+c.totaal.toFixed(1), tijd_per_rit_s:c.tijd, onvolledig:ritOntbreekt(r), route:{ huidig:pts(r,"huidig"), nieuw:pts(r,"nieuw") } }; }) }, null, 2);
+    ritten: A.ritten.map(r => { const c = ritCalc(A, r); return { nr:"R"+r.nr, naam:r.naam, stroom:SNAME(r.stroom), kleur:SCOL(r.stroom), soort:r.soort?SKNAME(r.soort):null, redenen:r.redenen||[], van:r.van, naar:r.naar, hulpmiddel:r.hulpmiddel, wie:r.wie||null, aantal:c.n, heen_en_terug:!!r.heenTerug, heen:r.heen, terug:r.heenTerug?r.terug:null, afstand_enkel_m:c.enkel, afstand_bron:c.bron, meters_totaal:+c.totaal.toFixed(1), tijd_per_rit_s:c.tijd, onvolledig:ritOntbreekt(r), route:{ huidig:pts(r,"huidig"), nieuw:pts(r,"nieuw") } }; }) }, null, 2);
 }
 async function pngBlob(pl, extra={}){
   const PL = A.plans[pl], W = PL.w, H = PL.h, sc = Math.min(2, 3000/Math.max(W,H)), foot = 70;
@@ -1819,7 +1873,7 @@ async function analyseFiles(dir=""){
   if (A.type === "heartbeat") files.push({name:base + ".md", data:hbMd()}, {name:base + "-metingen.csv", data:hbCsv()});
   else if (A.type === "5s"){ files.push({name:base + ".md", data:s5Md()}, {name:base + "-audit.csv", data:s5Csv()}); await plaatjes(["huidig"], "met-scores"); }
   else if (A.type === "a3"){ files.push({name:base + ".md", data:a3Md()}, {name:base + "-acties.csv", data:a3Csv()}); }
-  else { files.push({name:base + ".md", data:md()}, {name:base + "-ritlog.csv", data:csv()}, {name:base + "-routes.json", data:routesJson()}); await plaatjes(["huidig","nieuw"], "met-routes"); }
+  else { files.push({name:base + ".md", data:md()}, {name:base + "-ritlog.csv", data:csv()}, {name:base + "-tijdstippen.csv", data:tijdCsv()}, {name:base + "-routes.json", data:routesJson()}); await plaatjes(["huidig","nieuw"], "met-routes"); }
   return files;
 }
 
