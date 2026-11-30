@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ubrands Analyses</title>
-<meta name="description" content="Ubrands LEAN-analyses: spaghetti-analyse met ritlog, plattegrond en uitkomsten.">
+<meta name="description" content="Ubrands LEAN-analyses: spaghetti, heartbeat, 5S en A3.">
 <meta name="theme-color" content="#1B0E42">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -188,6 +188,30 @@ tfoot td{font-weight:700;border-bottom:0}
 .undo{background:none;border:1px solid var(--mute);color:var(--cream);min-height:34px;padding:4px 12px;font-size:14px;margin-left:auto}
 .undo + .savest{margin-left:8px}
 .toast{pointer-events:none;display:flex;align-items:center;position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--dark);color:var(--cream);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
+/* 5S en A3 */
+.scores{display:flex;flex-wrap:wrap;gap:4px}
+.scores button{min-width:38px;min-height:38px;padding:0 7px;border-radius:10px}
+.vraag{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--sand)}
+.vraag > span{flex:1 1 220px;color:var(--dark);font-size:14px}
+.lrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lrow > input{flex:1 1 180px;width:auto}
+.lrow > input.kort{flex:0 1 130px}
+.lrow > select{flex:0 1 170px;width:auto}
+.lrow > input[type=date]{flex:0 1 150px}
+.lrow > input[type=number]{flex:0 1 110px}
+.lrow .lab{font-size:13px;color:var(--text);flex:0 0 78px;font-weight:500}
+.chain{border:1px solid var(--sand);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--cream-l)}
+.vis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px}
+.vis > div{border:1px solid var(--sand);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--cream-l)}
+.kern{display:flex;gap:4px;align-items:center;font-size:13px;color:var(--dark)}
+.kern input{width:18px;height:18px;min-height:0}
+.bron{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--sand);border-radius:12px;padding:10px;background:var(--cream-l)}
+.kern-l{margin:6px 0 0;padding-left:18px;font-size:14px;color:var(--dark)}
+.a3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:12px;align-items:start}
+.a3col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.a3 h3{display:flex;gap:8px;align-items:center}
+.pre{white-space:pre-wrap;margin:0;color:var(--dark)}
+@media print{.top,.noprint,#toast,.undo{display:none!important}html,body{background:#fff}main{padding-top:0}.a3{grid-template-columns:1fr 1fr}.card{break-inside:avoid}body::before{display:none}}
 @media (max-width:600px){h1{font-size:22px}.crumbs a.hide-s{display:none}.savest{display:none}}
 @media (prefers-reduced-motion:no-preference){.pcard,.rit{transition:border-color .15s}}
 </style>
@@ -237,7 +261,9 @@ const klok = ts => new Date(ts).toLocaleTimeString("nl-NL",{hour:"2-digit",minut
 const KNAME = k => (KRUIS.find(x => x[0]===k)||[k,k])[1];
 const TYPES = [
   ["spaghetti","Spaghetti-analyse","Stromen, ritten en loopafstanden op de plattegrond.",true],
-  ["5s","5S","Komt later.",false],["a3","A3","Komt later.",false],["heartbeat","Heartbeat","Ritme van de productie: cyclustijd, output, stilstand en takt.",true]];
+  ["heartbeat","Heartbeat","Ritme van de productie: cyclustijd, output, stilstand en takt.",true],
+  ["5s","5S","Audit per zone op de plattegrond: score per S, rode labels en verbeterpunten.",true],
+  ["a3","A3","Probleem oplossen op één blad: van huidige situatie en oorzaken tot maatregelen en opvolging.",true]];
 
 /* ================= opslag ================= */
 // Alles staat op dit apparaat (IndexedDB). Back-up via exportbestand. Later uit te breiden met cloudopslag.
@@ -380,16 +406,17 @@ async function openAnalysis(id){
   const fresh = !A || A.id !== id;
   if (fresh){
     A = await store.get("analyses", id); if (!A){ go("projecten"); return; }
-    openRit = null; sel = null; mode = "pan";
-    if (A.type === "heartbeat"){ A.stappen ||= []; A.omstellingen ||= []; tab = "stappen"; }
+    openRit = null; sel = null; mode = "pan"; openZone = null; prepA(A);
+    if (A.type === "heartbeat") tab = "stappen";
+    else if (A.type === "a3") tab = "form";
+    else if (A.type === "5s"){ plan = "huidig"; tab = "audit"; activeRit = null; const ref = A.plans.huidig.img?.ref; if (ref) await loadImg(ref); }
     else {
-      A.plans ||= {huidig:newPlan(), nieuw:newPlan()};
-      for (const k of ["huidig","nieuw"]){ A.plans[k] = Object.assign(newPlan(), A.plans[k]); }
-      A.ritten ||= []; activeRit = A.ritten[0]?.id || null; if (!["ritlog","kaart","uitkomst","export"].includes(tab)) tab = "ritlog";
+      activeRit = A.ritten[0]?.id || null; if (!["ritlog","kaart","uitkomst","export"].includes(tab)) tab = "ritlog";
       for (const k of ["huidig","nieuw"]){ const ref = A.plans[k].img?.ref; if (ref) await loadImg(ref); }
     }
   }
   if (!P || P.id !== A.projectId) P = await store.get("projecten", A.projectId) || {id:A.projectId, naam:"Project", klant:"", locatie:""};
+  if (A.type === "a3"){ analyses = await store.list("analyses", "projectId", A.projectId); analyses.sort((a,b) => (a.createdAt||0)-(b.createdAt||0)); }
   view = "analyse"; if (fresh) histReset(); render(); updUndo(); checkLang();
 }
 /* Ongedaan maken: elke wijziging aan een analyse bewaart de vorige stand (snelle opeenvolgende wijzigingen, zoals typen, tellen als één stap) */
@@ -473,14 +500,14 @@ function renderProject(){
   if (!analyses.length) s += `<p class="muted">Nog geen analyses in dit project. Kies hieronder wat je gaat doen.</p>`;
   else s += `<div class="plist">` + analyses.map(a => {
       const tot = a.ritten?.reduce((x,r) => x + (+r.aantal||0), 0) || 0;
-      return `<button class="pcard" data-a="${a.id}"><span class="k">${esc(TYPES.find(t=>t[0]===a.type)?.[1]||a.type)}</span><h3>${esc(a.naam)}</h3><span class="muted">${esc(a.datum||"")} · ${a.type==="heartbeat" ? `${a.stappen?.length||0} stappen · ${(a.stappen||[]).reduce((x,st) => x + (st.cycli?.length||0), 0)} cycli gemeten` : `${a.ritten?.length||0} rittypes · ${tot} ritten`}</span></button>`; }).join("") + `</div>`;
+      return `<button class="pcard" data-a="${a.id}"><span class="k">${esc(TYPES.find(t=>t[0]===a.type)?.[1]||a.type)}</span><h3>${esc(a.naam)}</h3><span class="muted">${esc(a.datum||"")} · ${esc(kaartSub(a))}</span></button>`; }).join("") + `</div>`;
   s += `<h3 style="margin-top:6px">Nieuwe analyse</h3><div class="atype">` + TYPES.map(t => `<button class="tbtn" data-t="${t[0]}" ${t[3]?"":"disabled"}><b>${t[1]}</b><span class="muted">${t[2]}</span></button>`).join("") + `</div></section>
   <section class="card row between"><span class="muted">Back-up van dit project met alle analyses, als bestand.</span>
     <div class="row"><button id="bkP">Back-up maken</button><span class="confirm" id="delPw"><button class="danger" id="delP">Project verwijderen</button></span></div></section>`;
   app.innerHTML = s;
   for (const k of ["klant","locatie","naam","datum","contact","notities"]) $("#p_"+k).oninput = e => { P[k] = e.target.value; touchP(); if (k==="naam") crumbs(); };
   $$("[data-a]").forEach(b => b.onclick = () => go("a-" + b.dataset.a));
-  $$("[data-t]").forEach(b => b.onclick = async () => { const a = b.dataset.t === "heartbeat" ? newHB(P.id) : newAnalysis(P.id); await store.put("analyses", a); go("a-" + a.id); });
+  $$("[data-t]").forEach(b => b.onclick = async () => { const a = (NEW[b.dataset.t] || NEW.spaghetti)(P.id); await store.put("analyses", a); go("a-" + a.id); });
   $("#bkP").onclick = async () => { await flush(); const full = await Promise.all(analyses.map(a => store.get("analyses", a.id)));
     const plats = []; for (const a of full) for (const k of ["huidig","nieuw"]){ const ref = a?.plans?.[k]?.img?.ref; if (ref){ const d = await store.get("plattegronden", ref).catch(() => null); if (d) plats.push({id:d.id, analysisId:d.analysisId, plan:d.plan, w:d.w, h:d.h, data: d.blob ? await blobToDataUrl(d.blob) : d.data}); } }
     saveFile(slug(P.naam) + "-backup.json", JSON.stringify({app:"ubrands-analyses", versie:3, project:P, analyses:full, plattegronden:plats}, null, 2)); };
@@ -500,6 +527,8 @@ function confirmIn(wrap, label, fn){
 let openRit = null, sel = null, mode = "pan", activeRit = null, zoom = 1;
 function renderAnalysis(){
   if (A.type === "heartbeat") return renderHB();
+  if (A.type === "5s") return render5S();
+  if (A.type === "a3") return renderA3();
   let s = `<div class="row between" style="align-items:flex-end"><div><h1>${esc(A.naam)}</h1><div class="sub">${esc([P.klant,P.locatie,P.naam].filter(Boolean).join(" · "))}</div></div>
     <div class="tabs" role="tablist">${[["ritlog","Ritlog"],["kaart","Plattegrond"],["uitkomst","Uitkomsten"],["export","Export"]].map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("")}</div></div>
     <div id="tabbody"></div>`;
@@ -638,14 +667,20 @@ const HINTS = {
   schaal: "Tik twee punten waarvan je de echte afstand kent, bijvoorbeeld een muur of een stelling.",
   gum: "Tik op een zone, markering of route om hem te wissen."
 };
+const HINTS5 = {
+  pan: "Tik op een zone om hem te bewerken of te auditen. Sleep een zone om hem te verplaatsen. Kleur = zonescore.",
+  zone: "Sleep een rechthoek om een auditzone te maken, bijvoorbeeld een werkplek, magazijn of mengruimte.",
+  gum: "Tik op een zone of 5S-locatie om hem te wissen."
+};
 let undo = []; let calib = []; let drawStyle = "recht", vsel = null, full = false, hlV = false;
 function renderKaart(body){
+  if (A.type === "5s"){ plan = "huidig"; if (!["pan","zone","s5","gum"].includes(mode)) mode = "pan"; }
   const PL = A.plans[plan];
   const H = A.plans.huidig, canCopy = plan === "nieuw" && !PL.img && H.img && imgUrl(H);
   const missing = PL.img && !imgUrl(PL);
   let s = `<section class="card mapcard ${full?"full":""}" id="mapcard">
     <div class="maphead">
-      <div class="tabs" role="tablist" aria-label="Situatie">${[["huidig","Huidige situatie"],["nieuw","Nieuwe situatie"]].map(([k,l]) => `<button role="tab" data-plan="${k}" aria-selected="${plan===k}">${l}</button>`).join("")}</div>
+      ${A.type === "5s" ? `<b style="color:var(--dark)">Zones voor de audit</b>` : `<div class="tabs" role="tablist" aria-label="Situatie">${[["huidig","Huidige situatie"],["nieuw","Nieuwe situatie"]].map(([k,l]) => `<button role="tab" data-plan="${k}" aria-selected="${plan===k}">${l}</button>`).join("")}</div>`}
       <span style="flex:1"></span>
       ${missing?`<span class="pill c">Afbeelding ontbreekt op dit apparaat, upload hem opnieuw</span>`:""}
       ${canCopy?`<button id="cpimg">Plattegrond van huidig overnemen</button>`:""}
@@ -653,15 +688,15 @@ function renderKaart(body){
       ${PL.img?`<button id="noimg" class="ghost">Raster gebruiken</button>`:""}
     </div>
     <div class="tools" role="toolbar" aria-label="Tekengereedschap">
-      ${[["pan","Bekijken"],["route","Route"],["zone","Zone"],["s5","5S-locatie"],["kruis","Kruising"],["schaal","Schaal"],["gum","Gum"]].map(([k,l]) => `<button data-mode="${k}" class="${mode===k?"on":""}">${l}</button>`).join("")}
+      ${(A.type === "5s" ? [["pan","Bekijken"],["zone","Zone"],["s5","5S-locatie"],["gum","Gum"]] : [["pan","Bekijken"],["route","Route"],["zone","Zone"],["s5","5S-locatie"],["kruis","Kruising"],["schaal","Schaal"],["gum","Gum"]]).map(([k,l]) => `<button data-mode="${k}" class="${mode===k?"on":""}">${l}</button>`).join("")}
       <span style="flex:1"></span>
       <button id="zo" aria-label="Uitzoomen">−</button><button id="zi" aria-label="Inzoomen">+</button><button id="zf" title="Passend maken">Passend</button>
-      <button id="hlv" class="${hlV?"on":""}">Verspilling uitlichten</button><button id="fs" class="${full?"on":""}">${full?"Klein scherm":"Groot scherm"}</button>
+      ${A.type === "5s" ? "" : `<button id="hlv" class="${hlV?"on":""}">Verspilling uitlichten</button>`}<button id="fs" class="${full?"on":""}">${full?"Klein scherm":"Groot scherm"}</button>
     </div>
     <div class="hint" id="hint"></div>
     <div class="mapwrap" id="mw"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
-    <div class="legend">${STROMEN.map(x => `<span><i class="dot" style="background:${x[3]}"></i>${x[1]}</span>`).join("")}
-      <span><svg width="14" height="14" aria-hidden="true"><path d="M7 1 L13 7 L7 13 L1 7 Z" fill="#FFAB54" stroke="#1B0E42"/></svg>Kruising</span>
+    <div class="legend">${A.type === "5s" ? [["#2F7D4F","Zonescore 4 tot 5"],["#FFAB54","2 tot 4"],["#FF574E","0 tot 2"],["#A49FB3","Nog niet volledig geaudit"]].map(([c,l]) => `<span><i class="dot" style="background:${c}"></i>${l}</span>`).join("") : STROMEN.map(x => `<span><i class="dot" style="background:${x[3]}"></i>${x[1]}</span>`).join("") + `
+      <span><svg width="14" height="14" aria-hidden="true"><path d="M7 1 L13 7 L7 13 L1 7 Z" fill="#FFAB54" stroke="#1B0E42"/></svg>Kruising</span>`}
       <span><svg width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="#1B0E42"/></svg>5S-locatie</span>
       <span class="muted" id="scl"></span></div>
     <div class="selbox" id="selbox" hidden></div>
@@ -672,7 +707,7 @@ function renderKaart(body){
   $("#zi").onclick = () => setZoom(zoom*1.4, null, null, true);
   $("#zo").onclick = () => setZoom(zoom/1.4, null, null, true);
   $("#zf").onclick = () => { zoom = 1; drawMap(); $("#mw").scrollTo(0,0); };
-  $("#hlv").onclick = () => { hlV = !hlV; renderKaart(body); };
+  if ($("#hlv")) $("#hlv").onclick = () => { hlV = !hlV; renderKaart(body); };
   $("#fs").onclick = () => { full = !full; document.body.style.overflow = full ? "hidden" : ""; renderKaart(body); };
   $("#upl").onchange = e => { const f = e.target.files[0]; e.target.value = ""; uploadPlan(f, body); };
   if ($("#cpimg")) $("#cpimg").onclick = () => copyHuidig(body);
@@ -681,7 +716,7 @@ function renderKaart(body){
 }
 function renderHint(body){
   const h = $("#hint"); const PL = A.plans[plan];
-  h.innerHTML = `<span>${HINTS[mode]}</span>`;
+  h.innerHTML = `<span>${(A.type === "5s" && HINTS5[mode]) || HINTS[mode]}</span>`;
   if (mode === "route"){
     if (!A.ritten.length){ h.innerHTML = `<span>Maak eerst een rittype aan in de ritlog.</span>`; const b = document.createElement("button"); b.className="pri"; b.textContent="Naar ritlog"; b.onclick = () => { tab="ritlog"; renderAnalysis(); }; h.append(b); return; }
     const s = document.createElement("select"); s.id = "ritsel"; s.setAttribute("aria-label","Route voor rittype");
@@ -720,9 +755,9 @@ function mapSvg(PL, pl, opts={}){
   if (PL.img && !opts.noImg && imgUrl(PL)) s += `<image href="${esc(imgUrl(PL))}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>`;
   else if (!PL.img) s += `<rect width="${W}" height="${H}" fill="#FFFBF5"/><rect width="${W}" height="${H}" fill="url(#grid)"/>`;
   for (const z of PL.zones){
-    const isSel = sel && sel.kind==="zone" && sel.id===z.id;
-    s += `<g data-hit="zone:${z.id}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="${4*k}" fill="${esc(z.kleur||"#FFAB54")}" fill-opacity=".16" stroke="${esc(z.kleur||"#FFAB54")}" stroke-width="${(isSel?4:2)*k}" stroke-dasharray="${isSel?"":`${8*k} ${5*k}`}"/>
-      <text x="${z.x + 8*k}" y="${z.y + 20*k}" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${15*k}" fill="#1B0E42">${esc(z.label)}</text></g>`;
+    const isSel = sel && sel.kind==="zone" && sel.id===z.id, c5 = A.type === "5s" ? s5Zone(z) : null, zk = c5 ? s5Kleur(c5.tot) : (z.kleur||"#FFAB54");
+    s += `<g data-hit="zone:${z.id}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="${4*k}" fill="${esc(zk)}" fill-opacity="${c5 ? .3 : .16}" stroke="${esc(zk)}" stroke-width="${(isSel?4:2)*k}" stroke-dasharray="${isSel?"":`${8*k} ${5*k}`}"/>
+      <text x="${z.x + 8*k}" y="${z.y + 20*k}" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${15*k}" fill="#1B0E42">${esc(z.label)}${c5 ? (c5.tot != null ? " · " + fmt(c5.tot,1) : c5.beantw ? ` · ${c5.beantw}/${c5.totQ}` : "") : ""}</text>${c5 && (c5.rood || c5.verb) ? `<text x="${z.x + 8*k}" y="${z.y + 38*k}" font-family="Fustat,Arial,sans-serif" font-weight="500" font-size="${12*k}" fill="#1B0E42">${[c5.rood ? c5.rood + " rood" : "", c5.verb ? c5.verb + " verbeter" : ""].filter(Boolean).join(" · ")}</text>` : ""}</g>`;
   }
   const maxN = Math.max(1, ...A.ritten.map(r => +r.aantal||0));
   for (const r of A.ritten){
@@ -926,7 +961,8 @@ function renderSel(body, focus){
   if (!sel){ box.hidden = true; return; }
   let s = "";
   if (sel.kind === "zone"){ const z = PL.zones.find(x => x.id===sel.id); if (!z){ box.hidden = true; return; }
-    s = `<div class="fields"><label class="f">Naam zone<input id="sl_label" value="${esc(z.label)}"></label><label class="f">Kleur<select id="sl_kleur">${[["#FFAB54","Oranje"],["#FF574E","Koraal"],["#2F6FC4","Blauw"],["#4F8A5B","Groen (schoon)"],["#A49FB3","Grijs"]].map(([v,l]) => `<option value="${v}" ${v===z.kleur?"selected":""}>${l}</option>`).join("")}</select></label></div>`; }
+    if (A.type === "5s"){ const c = s5Zone(z); s = `<div class="fields"><label class="f">Naam zone<input id="sl_label" value="${esc(z.label)}"></label></div><div class="row" style="margin-top:8px">${s5Pill(c.tot, `${c.beantw} van ${c.totQ} vragen`)}<button class="pri" id="sl_audit">Audit deze zone</button></div>`; }
+    else s = `<div class="fields"><label class="f">Naam zone<input id="sl_label" value="${esc(z.label)}"></label><label class="f">Kleur<select id="sl_kleur">${[["#FFAB54","Oranje"],["#FF574E","Koraal"],["#2F6FC4","Blauw"],["#4F8A5B","Groen (schoon)"],["#A49FB3","Grijs"]].map(([v,l]) => `<option value="${v}" ${v===z.kleur?"selected":""}>${l}</option>`).join("")}</select></label></div>`; }
   else if (sel.kind === "s5"){ const m = PL.s5.find(x => x.id===sel.id); if (!m){ box.hidden = true; return; }
     s = `<div class="fields"><label class="f">5S-locatie<input id="sl_label" value="${esc(m.label)}" placeholder="bv. Gereedschapsbord"></label></div>`; }
   else if (sel.kind === "kruis"){ const m = PL.kruis.find(x => x.id===sel.id); if (!m){ box.hidden = true; return; }
@@ -943,6 +979,7 @@ function renderSel(body, focus){
     if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (r) r.route[plan] = []; }
     else { const key = sel.kind==="zone"?"zones":sel.kind; PL[key] = PL[key].filter(x => x.id !== sel.id); }
     sel = null; touchA(); drawMap(); renderSel(body); gewist("Gewist."); };
+  if ($("#sl_audit")) $("#sl_audit").onclick = () => { openZone = sel.id; sel = null; tab = "audit"; renderAnalysis(); };
   if ($("#sl_edit")) $("#sl_edit").onclick = () => { openRit = sel.id; tab = "ritlog"; renderAnalysis(); };
   if ($("#sl_draw")) $("#sl_draw").onclick = () => { activeRit = sel.id; mode = "route"; sel = null; renderKaart(body); };
   if (focus){ const i = $("#sl_label") || $("#sl_notitie"); if (i){ i.focus({preventScroll:true}); i.select?.(); } box.scrollIntoView({block:"nearest"}); }
@@ -1026,8 +1063,8 @@ async function uploadPlan(f, body){
     await store.put("plattegronden", {id:ref, analysisId:A.id, plan, blob, w:c.width, h:c.height});
     const chk = await store.get("plattegronden", ref); if (!chk?.blob?.size) throw new Error("niet bewaard");
     if (IMG[ref]) URL.revokeObjectURL(IMG[ref]); IMG[ref] = URL.createObjectURL(blob);
-    applyImage(PL, plan, ref, c.width, c.height, null); zoom = 1; mode = "schaal"; calib = [];
-    touchA(); await flush(); renderKaart(body); toast("Plattegrond geladen. Stel nu de schaal in met een bekende afstand.");
+    applyImage(PL, plan, ref, c.width, c.height, null); zoom = 1; mode = A.type === "5s" ? "zone" : "schaal"; calib = [];
+    touchA(); await flush(); renderKaart(body); toast(A.type === "5s" ? "Plattegrond geladen. Teken nu de zones." : "Plattegrond geladen. Stel nu de schaal in met een bekende afstand.");
   }catch(e){ console.error(e); savest("opslaan mislukt"); toast("Opslaan van de plattegrond lukte niet (" + (e?.code || e?.message || "onbekend") + ")."); }
 }
 
@@ -1224,25 +1261,16 @@ async function pngBlob(pl){
   const load = src => new Promise((ok,no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   if (imgUrl(PL)) g.drawImage(await load(imgUrl(PL)), 0, 0, W, H);
   const u = URL.createObjectURL(new Blob([xml], {type:"image/svg+xml"})); g.drawImage(await load(u), 0, 0, W, H); URL.revokeObjectURL(u);
-  g.fillStyle = "#1B0E42"; g.font = "700 22px Fustat, Arial, sans-serif"; g.fillText(`${A.naam} · ${pl==="huidig"?"huidige situatie":"nieuwe situatie"} · lijndikte = aantal ritten`, 14, H+30);
+  g.fillStyle = "#1B0E42"; g.font = "700 22px Fustat, Arial, sans-serif"; g.fillText(A.type === "5s" ? `${A.naam} · 5S-score per zone (groen 4–5, oranje 2–4, rood 0–2, grijs onvolledig)` : `${A.naam} · ${pl==="huidig"?"huidige situatie":"nieuwe situatie"} · lijndikte = aantal ritten`, 14, H+30);
   g.fillStyle = "#5F567B"; g.font = "15px Fustat, Arial, sans-serif"; g.fillText([P.klant,P.locatie,A.datum].filter(Boolean).join(" · "), 14, H+54);
   return new Promise((ok,no) => c.toBlob(b => b ? ok(b) : no(new Error("png")), "image/png"));
 }
 async function exportZip(){
   try{
     toast("Export wordt gemaakt…"); await flush();
-    const base = slug(A.naam), files = [];
-    if (A.type === "heartbeat"){ files.push({name:base + ".md", data:hbMd()}, {name:base + "-metingen.csv", data:hbCsv()}); }
-    else {
-      files.push({name:base + ".md", data:md()}, {name:base + "-ritlog.csv", data:csv()}, {name:base + "-routes.json", data:routesJson()});
-      for (const pl of ["huidig","nieuw"]){
-        const PL = A.plans[pl], heeft = PL.img || A.ritten.some(r => (r.route?.[pl]||[]).length > 1) || PL.zones.length;
-        if (!heeft) continue;
-        files.push({name:`plattegrond-${pl}-met-routes.png`, data: await pngBlob(pl)});
-        if (PL.img?.ref){ const d = await store.get("plattegronden", PL.img.ref); const blob = d?.blob || (d?.data ? await (await fetch(d.data)).blob() : null); if (blob) files.push({name:`plattegrond-${pl}-kaal.jpg`, data:blob}); }
-      }
-    }
-    saveFile(base + "-export.zip", await makeZip(files));
+    const files = await analyseFiles("");
+    if (A.type === "a3") for (const g of a3Gekoppeld()){ const a = prepA(JSON.parse(JSON.stringify(await store.get("analyses", g.id) || g))); files.push(...await withAA(a, () => analyseFiles(`gekoppeld/${slug(a.naam)}/`))); }
+    saveFile(slug(A.naam) + "-export.zip", await makeZip(files));
   }catch(e){ console.error(e); toast("Export maken lukte niet."); }
 }
 async function exportPng(pl){
@@ -1616,6 +1644,461 @@ function bindHB(body){
     touchA(); rerender();
   };
   body.onkeydown = e => { if ((e.key==="Enter"||e.key===" ") && e.target.matches("[data-act=toggle][role=button]")){ e.preventDefault(); e.target.click(); } };
+}
+
+/* ================= gedeeld: formulieren (voor elk analysetype) ================= */
+// data-p="pad.naar.veld" schrijft direct in de analyse. Een stuk "@id" in het pad kiest het lijstitem met dat id.
+function resolve(o, p){ let x = o; for (const k of String(p).split(".")){ if (x == null) return undefined; x = k[0] === "@" ? (Array.isArray(x) ? x.find(y => y.id === k.slice(1)) : undefined) : x[k]; } return x; }
+function setP(o, p, v){ const ks = String(p).split("."), last = ks.pop(), parent = ks.length ? resolve(o, ks.join(".")) : o; if (parent != null) parent[last] = v; }
+const fmtN = n => fmt(n, Number.isInteger(n) ? 0 : 1);
+const avg = a => a.length ? a.reduce((x,y) => x+y, 0) / a.length : null;
+const leeg = v => v == null || String(v).trim() === "";
+function withA(a, fn){ const o = A; A = a; try{ return fn(); } finally{ A = o; } }
+async function withAA(a, fn){ const o = A; A = a; try{ return await fn(); } finally{ A = o; } }
+function mdT(L, h, rows){ L.push("| " + h.join(" | ") + " |", "|" + h.map(() => "---").join("|") + "|"); rows.forEach(r => L.push("| " + r.map(x => String(x ?? "").replace(/\|/g,"/").replace(/\n/g," ")).join(" | ") + " |")); L.push(""); }
+const csvQ = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+const csvOut = rows => "﻿" + rows.map(r => r.map(csvQ).join(";")).join("\r\n");
+const fInput = (p, label, type="text", extra="") => `<label class="f">${label}<input data-p="${p}" type="${type}" value="${esc(resolve(A, p) ?? "")}" ${extra}></label>`;
+const fText = (p, label, rows=3, ph="") => `<label class="f">${label}<textarea data-p="${p}" rows="${rows}" placeholder="${esc(ph)}">${esc(resolve(A, p) ?? "")}</textarea></label>`;
+const opts = (list, v, leegLabel="Kies…") => (leegLabel ? `<option value="">${leegLabel}</option>` : "") + list.map(o => { const [k,l] = Array.isArray(o) ? o : [o,o]; return `<option value="${esc(k)}" ${k===v?"selected":""}>${esc(l)}</option>`; }).join("");
+const delBtn = (l, id, msg) => `<button class="ghost danger" data-act="del" data-l="${l}" data-id="${id}" data-msg="${esc(msg)}" aria-label="Wissen">✕</button>`;
+const addBtn = (l, t, label, extra="") => `<button data-act="add" data-l="${l}" data-t="${t}" ${extra}>${label}</button>`;
+const TPL = {
+  bev: b => ({id:uid(), zoneId:b.dataset.z, soort:b.dataset.s || "rood", S:"", tekst:"", t:Date.now()}),
+  waarom: () => ({id:uid(), probleem:"", stappen:[{id:uid(), tekst:""}]}),
+  item: () => ({id:uid(), tekst:""}),
+  vis: () => ({id:uid(), tekst:"", kern:false}),
+  maatr: () => ({id:uid(), tekst:"", oorzaak:"", cat:""}),
+  actie: () => ({id:uid(), tekst:"", wie:"", wanneer:"", status:"open"}),
+  opv: () => ({id:uid(), datum:today(), waarde:null, tekst:""}),
+};
+let focusNa = null;
+function aHead(tabs){
+  return `<div class="row between" style="align-items:flex-end"><div><h1>${esc(A.naam)}</h1><div class="sub">${esc([P.klant,P.locatie,P.naam].filter(Boolean).join(" · "))}</div></div>
+    <div class="tabs noprint" role="tablist">${tabs.map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("")}</div></div>
+    <div id="tabbody"></div>`;
+}
+/* één binder voor alle formulieren: velden, toevoegen, wissen (met Ongedaan) en eigen acties */
+function bindForm(body, acts, rerender){
+  const redo = () => { const y = scrollY; rerender(); scrollTo(0, y); if (focusNa){ const el = $(focusNa); focusNa = null; if (el){ el.focus(); el.select?.(); } } };
+  body.oninput = e => { const el = e.target, p = el.dataset.p; if (!p) return;
+    let v = el.type === "checkbox" ? el.checked : el.value;
+    if (el.type === "number"){ const n = parseFloat(String(v).replace(",", ".")); v = Number.isFinite(n) ? n : null; }
+    setP(A, p, v); touchA();
+    if (p === "naam"){ crumbs(); const h = $("h1"); if (h) h.textContent = A.naam; }
+    acts.$input?.(el, p); };
+  body.onclick = e => { const b = e.target.closest("[data-act]"); if (!b || !body.contains(b)) return; const act = b.dataset.act;
+    if (act === "add"){ const L = resolve(A, b.dataset.l); if (!Array.isArray(L)) return; const it = TPL[b.dataset.t](b); L.push(it); touchA(); focusNa = `[data-p="${b.dataset.l}.@${it.id}.${b.dataset.f || "tekst"}"]`; redo(); return; }
+    if (act === "del"){ const L = resolve(A, b.dataset.l), i = Array.isArray(L) ? L.findIndex(x => x.id === b.dataset.id) : -1; if (i < 0) return; L.splice(i, 1); touchA(); redo(); gewist(b.dataset.msg || "Gewist."); return; }
+    const f = acts[act]; if (!f) return; const r = f(b, e); if (r === false) return; if (r !== "view") touchA(); redo(); };
+  body.onkeydown = e => { if ((e.key==="Enter"||e.key===" ") && e.target.matches("[data-act][role=button]")){ e.preventDefault(); e.target.click(); } };
+}
+function exportView(body, text, uitleg, andere){
+  body.innerHTML = `<div class="grid g2" style="align-items:start">
+    <section class="card stack"><h2>Naar Claude</h2><p>${uitleg}</p>
+      <div class="row"><button class="pri" id="zip">Alles downloaden (.zip)</button><button id="cp">Tekst kopiëren</button><button id="dlmd">Download .md</button></div>
+      <textarea class="mdbox" id="mdbox" readonly aria-label="Exporttekst">${esc(text)}</textarea></section>
+    <section class="card stack"><h2>Andere bestanden</h2><div class="row">${andere.map(([l],i) => `<button data-x="${i}">${l}</button>`).join("")}</div>
+      <p class="muted">Een back-up van het hele project maak je op de projectpagina.</p></section></div>`;
+  $("#cp").onclick = async () => { try{ await navigator.clipboard.writeText(text); toast("Gekopieerd. Plak het in Claude."); }catch(e){ const t = $("#mdbox"); t.focus(); t.select(); toast("Tekst is geselecteerd. Kopieer met Ctrl+C of via het menu."); } };
+  $("#dlmd").onclick = () => saveFile(slug(A.naam) + ".md", text);
+  $("#zip").onclick = exportZip;
+  $$("[data-x]", body).forEach(b => b.onclick = () => andere[+b.dataset.x][1]());
+}
+const negHtml = neg => neg.length ? `<details class="card"><summary style="cursor:pointer;color:var(--dark);font-weight:700">Niet meegeteld (${neg.length})</summary><ul style="margin:10px 0 0;padding-left:18px">${neg.map(([w,y]) => `<li><b>${esc(w)}</b>: ${esc(y)}</li>`).join("")}</ul></details>` : "";
+const mdKop = (titel) => [`# ${titel}: ${A.naam}`, "", `- Klant: ${P.klant||"-"}`, `- Locatie: ${P.locatie||"-"}`, `- Project: ${P.naam||"-"}`, `- Datum: ${A.datum||"-"}`];
+/* normaliseren: oude of half opgeslagen analyses aanvullen tot het huidige model */
+function prepA(a){
+  if (!a) return a;
+  if (a.type === "heartbeat"){ a.stappen ||= []; a.omstellingen ||= []; }
+  else if (a.type === "a3"){ const d = newA3(a.projectId); for (const k of Object.keys(d)) if (a[k] == null) a[k] = d[k];
+    a.doel = Object.assign(d.doel, a.doel); for (const [k] of VIS) a.visgraat[k] ||= []; }
+  else { a.plans ||= {huidig:newPlan(), nieuw:newPlan()}; for (const k of ["huidig","nieuw"]) a.plans[k] = Object.assign(newPlan(), a.plans[k]); a.ritten ||= [];
+    if (a.type === "5s"){ a.audits ||= {}; a.bevindingen ||= []; } }
+  return a;
+}
+const NEW = { spaghetti: p => newAnalysis(p), heartbeat: p => newHB(p), "5s": p => new5S(p), a3: p => newA3(p) };
+function kaartSub(a){
+  try{
+    prepA(a);
+    if (a.type === "heartbeat") return `${a.stappen.length} stappen · ${a.stappen.reduce((x,st) => x + (st.cycli?.length||0), 0)} cycli gemeten`;
+    if (a.type === "5s"){ const S = withA(a, s5Stats); return `${S.rows.length} ${S.rows.length===1?"zone":"zones"}${S.tot != null ? ` · score ${fmt(S.tot,1)} / 5` : ""}${S.rood.length ? ` · ${S.rood.length} ${S.rood.length===1?"rood label":"rode labels"}` : ""}`; }
+    if (a.type === "a3"){ const g = withA(a, a3Gevuld), ac = a.acties.filter(x => !leeg(x.tekst)); return `${g.filter(Boolean).length} van 7 stappen ingevuld${ac.length ? ` · ${ac.filter(x => x.status === "klaar").length} van ${ac.length} acties klaar` : ""}`; }
+    return `${a.ritten.length} rittypes · ${a.ritten.reduce((x,r) => x + (+r.aantal||0), 0)} ritten`;
+  }catch(e){ console.error(e); return ""; }
+}
+/* alle bestanden van één analyse, voor de zip (ook gebruikt voor analyses die aan een A3 gekoppeld zijn) */
+async function analyseFiles(dir=""){
+  const base = dir + slug(A.naam), files = [];
+  const plaatjes = async (pls, wat) => { for (const pl of pls){
+    const PL = A.plans[pl], heeft = PL.img || A.ritten.some(r => (r.route?.[pl]||[]).length > 1) || PL.zones.length;
+    if (!heeft) continue;
+    if (PL.img?.ref) await loadImg(PL.img.ref);
+    files.push({name:`${dir}plattegrond-${pl}-${wat}.png`, data: await pngBlob(pl)});
+    if (PL.img?.ref){ const d = await store.get("plattegronden", PL.img.ref); const blob = d?.blob || (d?.data ? await (await fetch(d.data)).blob() : null); if (blob) files.push({name:`${dir}plattegrond-${pl}-kaal.jpg`, data:blob}); }
+  } };
+  if (A.type === "heartbeat") files.push({name:base + ".md", data:hbMd()}, {name:base + "-metingen.csv", data:hbCsv()});
+  else if (A.type === "5s"){ files.push({name:base + ".md", data:s5Md()}, {name:base + "-audit.csv", data:s5Csv()}); await plaatjes(["huidig"], "met-scores"); }
+  else if (A.type === "a3"){ files.push({name:base + ".md", data:a3Md()}, {name:base + "-acties.csv", data:a3Csv()}); }
+  else { files.push({name:base + ".md", data:md()}, {name:base + "-ritlog.csv", data:csv()}, {name:base + "-routes.json", data:routesJson()}); await plaatjes(["huidig","nieuw"], "met-routes"); }
+  return files;
+}
+
+/* ================= 5S ================= */
+// Audit per zone: 3 vragen per S, score 0–5 of n.v.t. Zones zijn de zones op de plattegrond (of zonder plattegrond op een raster).
+const S5 = [
+  ["sorteren","Sorteren",[["so1","Alleen spullen die nodig zijn voor het werk staan op de werkplek"],["so2","Overbodige spullen zijn weggehaald of hebben een rood label"],["so3","Geen kapotte of ongebruikte middelen, gereedschap of materialen"]]],
+  ["schikken","Schikken",[["sc1","Alles heeft een vaste plek"],["sc2","Vaste plekken zijn gemarkeerd of gelabeld (vloer, kast, bord)"],["sc3","Spullen staan op hun plek en zijn binnen handbereik"]]],
+  ["schoonmaken","Schoonmaken",[["sm1","Vloer en werkplek zijn schoon"],["sm2","Machines en middelen zijn schoon, zonder lekkages"],["sm3","Schoonmaakmiddelen en een schoonmaakplan zijn aanwezig"]]],
+  ["standaardiseren","Standaardiseren",[["st1","Afspraken (werkinstructie, schoonmaakplan) hangen zichtbaar"],["st2","Vergelijkbare werkplekken zijn op dezelfde manier ingericht"],["st3","Afwijkingen zijn in één oogopslag te zien"]]],
+  ["standhouden","Standhouden",[["sh1","Er is een 5S-checklist of audit die wordt bijgehouden"],["sh2","Medewerkers houden zich aan de afspraken"],["sh3","Verbeterpunten van de vorige keer zijn opgevolgd"]]]];
+const S5SCORE = ["Niet aanwezig","Slecht","Matig","Redelijk","Goed","Voorbeeldig"];
+const S5NAAM = k => (S5.find(x => x[0]===k)||[k,k])[1];
+const s5Kleur = v => v == null ? "#A49FB3" : v < 2 ? "#FF574E" : v < 4 ? "#FFAB54" : "#2F7D4F";
+const s5Ink = v => v != null && v >= 2 && v < 4 ? "#1B0E42" : v == null ? "#1B0E42" : "#FFFFFF";
+const s5Pill = (v, leegTxt) => `<span class="pill" style="background:${s5Kleur(v)};color:${s5Ink(v)}">${v != null ? fmt(v,1) : leegTxt}</span>`;
+function new5S(projectId){ return { id:uid(), projectId, type:"5s", naam:"5S-audit", datum:today(), observator:"", notities:"",
+  plans:{ huidig:newPlan(), nieuw:newPlan() }, ritten:[], audits:{}, bevindingen:[], createdAt:Date.now() }; }
+function s5Zone(z){
+  const au = A.audits?.[z.id] || {}, sc = au.scores || {}, per = {}; let beantw = 0, totQ = 0;
+  for (const [k,,Q] of S5){ const v = Q.map(([q]) => sc[q]), num = v.filter(x => typeof x === "number"), done = v.filter(x => x != null).length;
+    beantw += done; totQ += Q.length; per[k] = {score: done === Q.length && num.length ? avg(num) : null, done, n:Q.length, alleNvt: done === Q.length && !num.length}; }
+  const vol = S5.every(([k]) => per[k].done === per[k].n), tot = vol ? avg(S5.map(([k]) => per[k].score).filter(x => x != null)) : null;
+  const bev = (A.bevindingen||[]).filter(b => b.zoneId === z.id);
+  return { per, tot, beantw, totQ, au, bev, rood: bev.filter(b => b.soort === "rood" && !leeg(b.tekst)).length, verb: bev.filter(b => b.soort !== "rood" && !leeg(b.tekst)).length };
+}
+function zoneOntbreekt(z){ const c = s5Zone(z), m = [];
+  if (c.beantw < c.totQ) m.push(`${c.beantw} van ${c.totQ} vragen beantwoord`);
+  if (c.bev.some(b => leeg(b.tekst))) m.push("een rood label of verbeterpunt zonder tekst");
+  return m; }
+function s5Stats(){
+  const PL = A.plans.huidig, rows = PL.zones.map(z => [z, s5Zone(z)]);
+  const perS = {}; for (const [k] of S5){ const v = rows.map(([,c]) => c.per[k].score).filter(x => x != null); perS[k] = {score: avg(v), n: v.length}; }
+  const comp = rows.filter(([,c]) => c.tot != null), tot = avg(comp.map(([,c]) => c.tot));
+  const zwakS = S5.map(([k]) => [k, perS[k].score]).filter(x => x[1] != null).sort((a,b) => a[1]-b[1])[0] || null;
+  const zwakZ = [...comp].sort((a,b) => a[1].tot - b[1].tot)[0] || null;
+  const zids = new Set(PL.zones.map(z => z.id)), bev = (A.bevindingen||[]).filter(b => zids.has(b.zoneId) && !leeg(b.tekst));
+  const neg = [];
+  for (const [z,c] of rows){ const nm = z.label || "Zone";
+    if (!c.beantw){ neg.push([nm, "nog niet geaudit; telt nergens mee"]); continue; }
+    for (const [k,l] of S5){ const p = c.per[k]; if (p.done && p.done < p.n) neg.push([nm, `${l}: ${p.done} van ${p.n} vragen beantwoord; telt niet mee voor ${l}`]); else if (p.alleNvt) neg.push([nm, `${l}: alle vragen n.v.t.; geen score voor ${l}`]); }
+    if (c.beantw < c.totQ) neg.push([nm, `${c.beantw} van ${c.totQ} vragen beantwoord; telt niet mee in de totaalscore`]);
+    else if (c.tot == null) neg.push([nm, "alle vragen n.v.t.; geen zonescore"]);
+    const lg = c.bev.filter(b => leeg(b.tekst)).length; if (lg) neg.push([nm, `${lg} ${lg===1?"bevinding":"bevindingen"} zonder tekst; niet meegeteld`]);
+  }
+  for (const b of A.bevindingen||[]) if (!zids.has(b.zoneId) && !leeg(b.tekst)) neg.push(["Bevinding", `"${b.tekst}" hoort bij een gewiste zone; niet meegeteld`]);
+  return { rows, perS, tot, comp, zwakS, zwakZ, bev, rood: bev.filter(b => b.soort === "rood"), verb: bev.filter(b => b.soort !== "rood"), neg };
+}
+function addZone(){
+  const PL = A.plans.huidig, i = PL.zones.length; let z;
+  if (PL.img){ const w = PL.w*.2, h = PL.h*.16; z = {x: PL.w*.04 + (i%4)*PL.w*.24, y: PL.h*.04 + (Math.floor(i/4)%5)*PL.h*.19, w, h}; }
+  else { const w = 360, h = 240, x = 20 + (i%3)*390, y = 20 + Math.floor(i/3)*270; PL.w = Math.max(PL.w, 1190); PL.h = Math.max(PL.h, y + h + 20); z = {x, y, w, h}; }
+  Object.assign(z, {id:uid(), label:"Zone " + (i+1), kleur:"#FFAB54"}); PL.zones.push(z); return z;
+}
+let openZone = null;
+const S5TABS = [["audit","Audit"],["kaart","Plattegrond"],["uitkomst","Uitkomsten"],["export","Export"]];
+function render5S(){
+  plan = "huidig";
+  if (!S5TABS.some(([k]) => k === tab)) tab = "audit";
+  app.innerHTML = aHead(S5TABS);
+  $$("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; render5S(); });
+  const body = $("#tabbody");
+  if (tab === "kaart") return renderKaart(body);
+  const draw = () => tab === "audit" ? renderAudit(body) : tab === "uitkomst" ? render5SUit(body) : render5SExport(body);
+  draw(); bindForm(body, S5ACTS, draw);
+}
+function renderAudit(body){
+  const PL = A.plans.huidig;
+  let s = `<div class="stack"><details class="card" ${PL.zones.length?"":"open"}><summary style="cursor:pointer;color:var(--dark);font-weight:700">Gegevens audit</summary>
+    <div class="fields" style="margin-top:10px">${fInput("naam","Naam analyse")}${fInput("datum","Datum audit","date")}${fInput("observator","Auditor")}</div>
+    <div style="margin-top:10px">${fText("notities","Notities",2)}</div></details>
+    <div class="row between"><div><h2>Zones</h2><span class="muted">Per zone 15 vragen, 3 per S. Score 0 = ${S5SCORE[0].toLowerCase()}, 5 = ${S5SCORE[5].toLowerCase()}. N.v.t. telt niet mee. Tik nog eens op een score om hem leeg te maken.</span></div>
+      <div class="row"><button data-act="kaart">Zones op plattegrond</button><button class="pri" data-act="newzone">Zone toevoegen</button></div></div>`;
+  if (!PL.zones.length) s += `<div class="empty"><h3>Nog geen zones</h3><p>Een zone is het gebied dat je audit, zoals een werkplek, magazijn of mengruimte. Teken zones op de plattegrond, of voeg ze hier toe zonder plattegrond.</p><div class="row" style="justify-content:center"><button data-act="kaart">Naar plattegrond</button><button class="pri" data-act="newzone">Zone toevoegen</button></div></div>`;
+  s += `<div class="stack">` + PL.zones.map(zoneHtml).join("") + `</div></div>`;
+  body.innerHTML = s;
+}
+function zoneHtml(z){
+  const c = s5Zone(z), open = openZone === z.id, m = zoneOntbreekt(z), zp = `plans.huidig.zones.@${z.id}`;
+  A.audits[z.id] ||= {scores:{}, opm:{}}; A.audits[z.id].opm ||= {}; A.audits[z.id].scores ||= {};
+  const sub = [`${c.beantw} van ${c.totQ} vragen`, c.rood ? `${c.rood} rode ${c.rood===1?"label":"labels"}` : null, c.verb ? `${c.verb} ${c.verb===1?"verbeterpunt":"verbeterpunten"}` : null].filter(Boolean).join(" · ");
+  let s = `<div class="rit ${open?"open":""}" data-zid="${z.id}"><div class="rit-h"><span class="nr" style="background:${s5Kleur(c.tot)};color:${s5Ink(c.tot)};width:40px;border-radius:15px">${c.tot != null ? fmt(c.tot,1) : "–"}</span>
+    <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(z.label || "Zone")}${warnIcon(m)}</b><small>${esc(sub)}</small></div>
+    <div class="counter"><button data-act="toggle" class="${open?"dark":"meet"}">${open?"Klaar":"Audit"}</button></div></div>`;
+  if (open){
+    s += `<div class="rit-b">${missBox(m)}<div class="fields">${fInput(zp + ".label", "Naam zone", "text", 'placeholder="bv. Mengruimte"')}</div>`;
+    for (const [k,l,Q] of S5){ const ps = c.per[k];
+      s += `<div class="sect"><h3>${l} ${s5Pill(ps.score, ps.alleNvt ? "n.v.t." : `${ps.done} van ${ps.n}`)}</h3>`;
+      for (const [q,t] of Q){ const v = c.au.scores?.[q];
+        s += `<div class="vraag"><span>${esc(t)}</span><div class="scores" role="group" aria-label="Score">${[0,1,2,3,4,5].map(n => `<button data-act="score" data-q="${q}" data-v="${n}" class="${v===n?"on":""}" aria-pressed="${v===n}" title="${S5SCORE[n]}">${n}</button>`).join("")}<button data-act="score" data-q="${q}" data-v="nvt" class="${v==="nvt"?"on":""}" aria-pressed="${v==="nvt"}">n.v.t.</button></div></div>`; }
+      s += fText(`audits.${z.id}.opm.${k}`, "Opmerking " + l.toLowerCase(), 1, "Wat zie je? (optioneel)") + `</div>`;
+    }
+    s += `<div class="sect"><h3>Rode labels en verbeterpunten</h3><span class="muted">Rood label: iets dat weg moet of geen vaste plek heeft. Verbeterpunt: iets dat beter kan.</span>
+      ${c.bev.map(b => `<div class="lrow"><select data-p="bevindingen.@${b.id}.soort" aria-label="Soort">${opts([["rood","Rood label"],["verbeter","Verbeterpunt"]], b.soort, "")}</select><select data-p="bevindingen.@${b.id}.S" aria-label="Welke S">${opts(S5.map(([k,l]) => [k,l]), b.S, "S kiezen…")}</select><input data-p="bevindingen.@${b.id}.tekst" value="${esc(b.tekst)}" placeholder="Wat zie je?" aria-label="Omschrijving">${delBtn("bevindingen", b.id, b.soort === "rood" ? "Rood label gewist." : "Verbeterpunt gewist.")}</div>`).join("")}
+      <div class="row">${addBtn("bevindingen","bev","+ Rood label",`data-z="${z.id}" data-s="rood"`)}${addBtn("bevindingen","bev","+ Verbeterpunt",`data-z="${z.id}" data-s="verbeter"`)}</div></div>
+      <div class="row between"><button data-act="toggle" class="dark">Klaar</button><span class="row"><button data-act="opkaart">Toon op plattegrond</button><button class="danger ghost" data-act="delzone">Zone wissen</button></span></div></div>`;
+  }
+  return s + `</div>`;
+}
+const S5ACTS = {
+  $input: (el, p) => { if (/^plans\.huidig\.zones\..+\.label$/.test(p)){ const b = el.closest("[data-zid]")?.querySelector(".main b"); if (b?.firstChild) b.firstChild.textContent = el.value || "Zone"; } },
+  toggle: b => { const id = b.closest("[data-zid]").dataset.zid; openZone = openZone === id ? null : id; return "view"; },
+  score: b => { const zid = b.closest("[data-zid]").dataset.zid, au = A.audits[zid] ||= {scores:{}, opm:{}}; au.scores ||= {};
+    const q = b.dataset.q, v = b.dataset.v === "nvt" ? "nvt" : +b.dataset.v; if (au.scores[q] === v) delete au.scores[q]; else au.scores[q] = v; },
+  newzone: () => { const z = addZone(); openZone = z.id; focusNa = `[data-p="plans.huidig.zones.@${z.id}.label"]`; },
+  delzone: b => { const id = b.closest("[data-zid]").dataset.zid, PL = A.plans.huidig, z = PL.zones.find(x => x.id === id);
+    PL.zones = PL.zones.filter(x => x.id !== id); delete A.audits[id]; A.bevindingen = A.bevindingen.filter(x => x.zoneId !== id); openZone = null; gewist(`${z?.label || "Zone"} gewist.`); },
+  kaart: () => { tab = "kaart"; mode = "zone"; sel = null; render5S(); return false; },
+  opkaart: b => { tab = "kaart"; mode = "pan"; sel = {kind:"zone", id:b.closest("[data-zid]").dataset.zid}; render5S(); return false; },
+};
+function s5Chart(S){
+  const R = S5.map(([k,l]) => [l, S.perS[k]]);
+  if (!R.some(([,p]) => p.score != null)) return `<p class="muted">Nog geen S volledig gescoord. Een S telt mee zodra alle 3 vragen van die S in een zone beantwoord zijn.</p>`;
+  const small = innerWidth < 600, fs = small ? 15 : 14, W = small ? 400 : 640, L = small ? 128 : 150, BW = W - L - 44, rowH = small ? 40 : 36, H = 30 + R.length * rowH, x = v => L + v / 5 * BW;
+  let g = `<svg class="hbchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gemiddelde score per S, schaal 0 tot 5">`;
+  for (let t = 0; t <= 5; t++) g += `<line x1="${x(t)}" y1="18" x2="${x(t)}" y2="${H-4}" stroke="#E6DDCF" stroke-width="1"/><text x="${x(t)}" y="12" text-anchor="middle" font-family="Fustat,Arial" font-size="${fs-3}" fill="#A49FB3">${t}</text>`;
+  R.forEach(([l,p], i) => { const y = 24 + i*rowH;
+    g += `<text x="${L-10}" y="${y+16}" text-anchor="end" font-family="Fustat,Arial" font-size="${fs}" font-weight="${S.zwakS && S5NAAM(S.zwakS[0]) === l ? 700 : 500}" fill="#1B0E42">${l}</text>`;
+    g += p.score != null ? `<rect x="${L}" y="${y+2}" width="${Math.max(3, x(p.score)-L)}" height="20" rx="5" fill="${s5Kleur(p.score)}"/><text x="${x(p.score)+6}" y="${y+17}" font-family="Fustat,Arial" font-size="${fs-1}" font-weight="700" fill="#1B0E42">${fmt(p.score,1)}</text>`
+      : `<text x="${L+4}" y="${y+16}" font-family="Fustat,Arial" font-size="${fs-2}" fill="#A49FB3">nog niet volledig gescoord</text>`; });
+  return g + `</svg><div class="legend" style="border:0;padding:0">${[["#2F7D4F","4 tot 5: goed"],["#FFAB54","2 tot 4: matig"],["#FF574E","0 tot 2: slecht"]].map(([c,l]) => `<span><i class="dot" style="background:${c}"></i>${l}</span>`).join("")}</div>`;
+}
+function render5SUit(body){
+  const S = s5Stats(), n = S.rows.length;
+  let s = `<div class="stack">`;
+  if (!n){ body.innerHTML = `<div class="empty"><h3>Nog geen zones</h3><p>Voeg zones toe en score ze in het tabblad Audit.</p></div>`; return; }
+  { const k = S.rows.filter(([z]) => zoneOntbreekt(z).length).length; if (k) s += `<div class="notice"><span class="warn" style="margin:0 6px 0 0">!</span>${k} van de ${n} zones ${k===1?"is":"zijn"} nog niet volledig geaudit. Die tellen niet mee in de totaalscore; volledig gescoorde S'en wel.</div>`; }
+  s += `<div class="kpis">
+    <div class="kpi"><b>${S.tot != null ? fmt(S.tot,1) + " / 5" : "–"}</b><small>Totaalscore${S.tot != null ? ` (${fmt(S.tot/5*100,0)}%)` : ""}, over ${S.comp.length} van ${n} zones volledig geaudit</small></div>
+    <div class="kpi c"><b>${S.zwakS ? S5NAAM(S.zwakS[0]) : "–"}</b><small>Zwakste S${S.zwakS ? `: ${fmt(S.zwakS[1],1)} gemiddeld` : ""}</small></div>
+    <div class="kpi"><b>${S.zwakZ ? esc(S.zwakZ[0].label || "Zone") : "–"}</b><small>Zwakste zone${S.zwakZ ? `: ${fmt(S.zwakZ[1].tot,1)}` : ""}</small></div>
+    <div class="kpi c"><b>${S.rood.length}</b><small>Rode labels</small></div>
+    <div class="kpi"><b>${S.verb.length}</b><small>Verbeterpunten</small></div></div>
+  <section class="card stack"><h2>Score per S</h2>${s5Chart(S)}</section>
+  <section class="card stack"><h2>Score per zone</h2><div class="tscroll"><table><thead><tr><th>Zone</th>${S5.map(([,l]) => `<th class="r">${l}</th>`).join("")}<th class="r">Totaal</th><th class="r">Rood</th><th class="r">Verbeter</th></tr></thead><tbody>
+    ${S.rows.map(([z,c]) => `<tr><td>${esc(z.label || "Zone")}${warnIcon(zoneOntbreekt(z))}</td>${S5.map(([k]) => { const p = c.per[k]; return `<td class="r num">${p.score != null ? `<i class="dot" style="background:${s5Kleur(p.score)};margin-right:6px"></i>${fmt(p.score,1)}` : `<span class="muted">${p.alleNvt ? "n.v.t." : `${p.done}/${p.n}*`}</span>`}</td>`; }).join("")}<td class="r num"><b>${c.tot != null ? fmt(c.tot,1) : `<span class="muted">${c.beantw}/${c.totQ}*</span>`}</b></td><td class="r num">${c.rood}</td><td class="r num">${c.verb}</td></tr>`).join("")}
+    </tbody><tfoot><tr><td>Gemiddeld</td>${S5.map(([k]) => `<td class="r num">${S.perS[k].score != null ? fmt(S.perS[k].score,1) : "–"}</td>`).join("")}<td class="r num">${S.tot != null ? fmt(S.tot,1) : "–"}</td><td class="r num">${S.rood.length}</td><td class="r num">${S.verb.length}</td></tr></tfoot></table></div>
+    <span class="muted">* Grijs met sterretje = nog niet alle vragen beantwoord (aantal beantwoord van totaal); telt niet mee in de gemiddelden.</span></section>`;
+  const B = [...S.rood, ...S.verb], zn = id => S.rows.find(([z]) => z.id === id)?.[0].label || "Zone";
+  s += `<section class="card stack"><h2>Rode labels en verbeterpunten</h2>${B.length ? `<div class="tscroll"><table><thead><tr><th>Soort</th><th>Zone</th><th>S</th><th>Wat</th></tr></thead><tbody>${B.map(b => `<tr><td><span class="pill ${b.soort==="rood"?"c":"o"}">${b.soort==="rood"?"Rood label":"Verbeterpunt"}</span></td><td>${esc(zn(b.zoneId))}</td><td>${b.S ? S5NAAM(b.S) : "–"}</td><td>${esc(b.tekst)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Nog geen rode labels of verbeterpunten genoteerd.</p>`}</section>`;
+  s += negHtml(S.neg);
+  body.innerHTML = s + `</div>`;
+}
+function s5Md(){
+  const S = s5Stats(), L = mdKop("5S-audit"), zn = id => A.plans.huidig.zones.find(z => z.id === id)?.label || "Zone";
+  L.push(`- Auditor: ${A.observator||"-"}`); if (A.notities) L.push(`- Notities: ${A.notities.replace(/\n/g," ")}`);
+  L.push("", `Uitleg: per zone 15 vragen, 3 per S (Sorteren, Schikken, Schoonmaken, Standaardiseren, Standhouden). Score 0 (${S5SCORE[0].toLowerCase()}) tot 5 (${S5SCORE[5].toLowerCase()}); n.v.t. telt niet mee. S-score = gemiddelde van de vragen van die S. Zonescore = gemiddelde van de S'en. Kleur op de plattegrond: groen 4 tot 5, oranje 2 tot 4, rood 0 tot 2, grijs = nog niet volledig. Dit is een meting van de huidige situatie, zonder aannames of scenario's.`, "");
+  L.push("## Volledigheid", "");
+  const onv = S.rows.map(([z]) => [z, zoneOntbreekt(z)]).filter(([,m]) => m.length);
+  if (!S.rows.length) L.push("Nog geen zones.");
+  else if (!onv.length) L.push("Alle zones zijn volledig geaudit.");
+  for (const [z,m] of onv) L.push(`- ${z.label || "Zone"}: ${m.join("; ")}`);
+  L.push("", "Kerncijfers alleen uit volledig gescoorde onderdelen: een S telt pas mee als alle vragen van die S in die zone beantwoord zijn; een zone telt pas mee in de totaalscore als alle 15 vragen beantwoord zijn. Wat niet meetelt staat onder 'Niet meegeteld'.", "");
+  L.push("## Kerncijfers", "");
+  L.push(`- Totaalscore: ${S.tot != null ? `${fmt(S.tot,1)} / 5 (${fmt(S.tot/5*100,0)}%)` : "nog niet te bepalen"}, over ${S.comp.length} van ${S.rows.length} zones volledig geaudit`);
+  for (const [k,l] of S5) L.push(`- ${l}: ${S.perS[k].score != null ? `${fmt(S.perS[k].score,1)} (over ${S.perS[k].n} ${S.perS[k].n===1?"zone":"zones"})` : "nog niet volledig gescoord"}`);
+  L.push(`- Zwakste S: ${S.zwakS ? `${S5NAAM(S.zwakS[0])} (${fmt(S.zwakS[1],1)})` : "-"}`, `- Zwakste zone: ${S.zwakZ ? `${S.zwakZ[0].label} (${fmt(S.zwakZ[1].tot,1)})` : "-"}`, `- Rode labels: ${S.rood.length}; verbeterpunten: ${S.verb.length}`, "");
+  L.push("## Score per zone", "");
+  mdT(L, ["Zone", ...S5.map(([,l]) => l), "Totaal", "Rode labels", "Verbeterpunten"], S.rows.map(([z,c]) => [z.label, ...S5.map(([k]) => { const p = c.per[k]; return p.score != null ? fmt(p.score,1) : p.alleNvt ? "n.v.t." : `onvolledig (${p.done}/${p.n})`; }), c.tot != null ? fmt(c.tot,1) : `onvolledig (${c.beantw}/${c.totQ})`, c.rood, c.verb]));
+  L.push("## Antwoorden per vraag", "");
+  const rows = []; for (const [z,c] of S.rows) for (const [k,l,Q] of S5) for (const [q,t] of Q){ const v = c.au.scores?.[q]; rows.push([z.label, l, t, v == null ? "niet beantwoord" : v === "nvt" ? "n.v.t." : v]); }
+  mdT(L, ["Zone","S","Vraag","Score"], rows);
+  const opm = []; for (const [z,c] of S.rows) for (const [k,l] of S5){ const o = c.au.opm?.[k]; if (!leeg(o)) opm.push(`- ${z.label}, ${l}: ${o.replace(/\n/g," ")}`); }
+  if (opm.length) L.push("## Opmerkingen", "", ...opm, "");
+  L.push("## Rode labels en verbeterpunten", "");
+  if (S.bev.length) mdT(L, ["Soort","Zone","S","Wat"], [...S.rood, ...S.verb].map(b => [b.soort === "rood" ? "Rood label" : "Verbeterpunt", zn(b.zoneId), b.S ? S5NAAM(b.S) : "-", b.tekst])); else L.push("Geen.", "");
+  L.push("## Niet meegeteld (controleren)", ""); if (!S.neg.length) L.push("Niets: alles is meegeteld."); S.neg.forEach(([w,y]) => L.push(`- ${w}: ${y}`)); L.push("");
+  const PL = A.plans.huidig; L.push("## Bijlagen", "");
+  if (PL.img || PL.zones.length) L.push("- plattegrond-huidig-met-scores.png: zones gekleurd naar zonescore, met naam en score", PL.img ? "- plattegrond-huidig-kaal.jpg: de geüploade plattegrond zonder tekening" : "- (geen plattegrond geüpload; zones staan op een raster)");
+  L.push(`- ${slug(A.naam)}-audit.csv: alle antwoorden, opmerkingen en bevindingen`, "");
+  L.push("## Vraag aan Claude", "", "Werk deze audit uit tot een 5S-analyse in de Ubrands-stijl: titel = onderwerp, ondertitel = conclusie in één zin, korte concrete zinnen, bron per observatie (data / vloer / gesprek). Geef: 1) de score per S en per zone en wat opvalt, 2) de zwakste S en zone met de oorzaken uit de opmerkingen en bevindingen, 3) de rode labels samengevat, 4) verbeterpunten ingedeeld als quick win (Q), verbeterlijn (L), doen als het past (P) en niet nu (N). Gebruik de plattegrond met scores voor een visueel overzicht. Doe geen aannames die niet uit de data volgen; benoem ontbrekende gegevens.");
+  return L.join("\n");
+}
+function s5Csv(){
+  const rows = [["Zone","Soort","S","Vraag of omschrijving","Score"]], S = s5Stats();
+  for (const [z,c] of S.rows){
+    for (const [k,l,Q] of S5){ for (const [q,t] of Q){ const v = c.au.scores?.[q]; rows.push([z.label, "vraag", l, t, v == null ? "" : v === "nvt" ? "n.v.t." : v]); }
+      if (!leeg(c.au.opm?.[k])) rows.push([z.label, "opmerking", l, c.au.opm[k], ""]); }
+    for (const b of c.bev) if (!leeg(b.tekst)) rows.push([z.label, b.soort === "rood" ? "rood label" : "verbeterpunt", b.S ? S5NAAM(b.S) : "", b.tekst, ""]);
+    rows.push([z.label, "zonescore", "", c.tot != null ? "volledig" : `onvolledig (${c.beantw}/${c.totQ})`, c.tot != null ? fmt(c.tot,2) : ""]);
+  }
+  return csvOut(rows);
+}
+function render5SExport(body){
+  exportView(body, s5Md(), "Download alles in één bestand (tekst, alle antwoorden en de plattegrond met scores) en sleep het in een Claude-chat. Of kopieer alleen de tekst.",
+    [["Antwoorden als CSV (Excel)", () => saveFile(slug(A.naam) + "-audit.csv", s5Csv())], ["Plattegrond met scores (PNG)", () => exportPng("huidig")]]);
+}
+
+/* ================= A3 ================= */
+// Eén blad: achtergrond, huidige situatie (met gekoppelde analyses), doel, oorzaken, tegenmaatregelen, plan, opvolging.
+const VIS = [["mens","Mens"],["machine","Machine"],["methode","Methode"],["materiaal","Materiaal"],["meting","Meting"],["milieu","Milieu (omgeving)"]];
+const QLPN = [["Q","Q: quick win"],["L","L: verbeterlijn"],["P","P: doen als het past"],["N","N: niet nu"]];
+const ASTATUS = [["open","Open"],["bezig","Bezig"],["klaar","Klaar"]];
+const A3STAP = ["Achtergrond","Huidige situatie","Doel","Oorzaakanalyse","Tegenmaatregelen","Plan","Opvolging"];
+function newA3(projectId){ return { id:uid(), projectId, type:"a3", naam:"A3", datum:today(), eigenaar:"", achtergrond:"", huidig:"", bronnen:[],
+  doel:{tekst:"", indicator:"", eenheid:"", nu:null, doel:null, datum:""}, waarom:[], visgraat:{mens:[],machine:[],methode:[],materiaal:[],meting:[],milieu:[]},
+  maatregelen:[], acties:[], opvolging:[], geleerd:"", createdAt:Date.now() }; }
+const a3Gekoppeld = () => (A.bronnen||[]).map(id => analyses.find(a => a.id === id)).filter(Boolean);
+const a3Kies = () => analyses.filter(a => a.id !== A.id && a.type !== "a3" && a.projectId === A.projectId);
+function kernoorzaken(){
+  const out = [];
+  for (const c of A.waarom){ const st = c.stappen.filter(x => !leeg(x.tekst)); if (st.length) out.push(st.at(-1).tekst.trim()); }
+  for (const [k] of VIS) for (const x of A.visgraat[k]||[]) if (x.kern && !leeg(x.tekst)) out.push(x.tekst.trim());
+  return [...new Set(out)];
+}
+function a3Ontbreekt(){
+  const m = {1:[],2:[],3:[],4:[],5:[],6:[],7:[]}, D = A.doel;
+  if (leeg(A.achtergrond)) m[1].push("achtergrond: waarom is dit belangrijk");
+  if (leeg(A.huidig) && !a3Gekoppeld().length) m[2].push("huidige situatie: beschrijf de feiten of koppel een analyse");
+  if (leeg(D.tekst)) m[3].push("doel");
+  if (leeg(D.indicator)) m[3].push("meetbare indicator");
+  else if (D.nu == null || D.doel == null) m[3].push("huidige waarde of doelwaarde van de indicator");
+  if (!kernoorzaken().length) m[4].push("kernoorzaak (de laatste waarom, of vink een oorzaak in de visgraat aan)");
+  const M = A.maatregelen.filter(x => !leeg(x.tekst)); if (!M.length) m[5].push("tegenmaatregel"); else if (M.some(x => leeg(x.oorzaak))) m[5].push("maatregel zonder oorzaak");
+  const AC = A.acties.filter(x => !leeg(x.tekst));
+  if (!AC.length) m[6].push("actie"); else { const n = AC.filter(x => leeg(x.wie) || leeg(x.wanneer)).length; if (n) m[6].push(`${n} ${n===1?"actie":"acties"} zonder wie of wanneer`); }
+  if (AC.some(x => x.status === "klaar") && !A.opvolging.some(o => o.waarde != null)) m[7].push("opvolgmeting van de indicator");
+  return m;
+}
+function a3Gevuld(){ const D = A.doel; return [!leeg(A.achtergrond), !leeg(A.huidig) || a3Gekoppeld().length > 0, !leeg(D.tekst), kernoorzaken().length > 0,
+  A.maatregelen.some(x => !leeg(x.tekst)), A.acties.some(x => !leeg(x.tekst)), A.opvolging.some(o => o.waarde != null) || !leeg(A.geleerd)]; }
+function a3Neg(){
+  const neg = [];
+  A.waarom.forEach((c,i) => { const n = c.stappen.filter(x => leeg(x.tekst)).length; if (n) neg.push([`5x waarom ${i+1}`, `${n} lege ${n===1?"stap":"stappen"} weggelaten`]); if (leeg(c.probleem) && c.stappen.some(x => !leeg(x.tekst))) neg.push([`5x waarom ${i+1}`, "probleem niet ingevuld"]); });
+  for (const [k,l] of VIS){ const n = (A.visgraat[k]||[]).filter(x => leeg(x.tekst)).length; if (n) neg.push([`Visgraat ${l}`, `${n} lege ${n===1?"oorzaak":"oorzaken"} weggelaten`]); }
+  const lm = A.maatregelen.filter(x => leeg(x.tekst)).length; if (lm) neg.push(["Tegenmaatregelen", `${lm} lege weggelaten`]);
+  const la = A.acties.filter(x => leeg(x.tekst)).length; if (la) neg.push(["Plan", `${la} lege ${la===1?"actie":"acties"} weggelaten`]);
+  A.opvolging.forEach(o => { if (o.waarde == null) neg.push(["Opvolging", `meting van ${o.datum || "onbekende datum"} zonder waarde weggelaten`]); });
+  const weg = (A.bronnen||[]).filter(id => !analyses.some(a => a.id === id)).length; if (weg) neg.push(["Gekoppelde analyses", `${weg} gekoppelde ${weg===1?"analyse bestaat":"analyses bestaan"} niet meer`]);
+  return neg;
+}
+/* kerncijfers van een gekoppelde analyse, met dezelfde betrouwbaarheidsregels als in die analyse zelf */
+function kernKort(a){
+  return withA(prepA(a), () => {
+    if (a.type === "heartbeat"){ const S = hbStats(A), E = A.eenheid || "stuks";
+      return [S.takt != null ? `Takt ${fmtT(S.takt)} per ${enk(E)}` : null, S.slow ? `Langzaamste stap: ${S.slow[0].naam || "stap"}, ${fmtT(S.slow[1].tempo)} per ${enk(E)}${S.takt ? ` (${fmt(S.slow[1].tempo / S.takt * 100,0)}% van de takt)` : ""}` : "Langzaamste stap nog niet betrouwbaar gemeten",
+        S.outRate ? `Output ${fmt(S.outRate,0)} ${E} per uur` : null, S.doorBatch != null ? `Doorlooptijd ${fmtT(S.doorBatch)} (gemeten)` : S.doorSchat != null ? `Doorlooptijd ± ${fmtT(S.doorSchat)} (schatting)` : null,
+        S.om.length ? `Omstelling mediaan ${fmtT(S.omMed)} (${S.om.length}×)` : null].filter(Boolean); }
+    if (a.type === "5s"){ const S = s5Stats();
+      return [S.tot != null ? `5S-score ${fmt(S.tot,1)} / 5 (${fmt(S.tot/5*100,0)}%), over ${S.comp.length} van ${S.rows.length} ${S.rows.length===1?"zone":"zones"}` : `5S-score nog niet te bepalen (${S.rows.length} zones, geen volledig geaudit)`,
+        S.zwakS ? `Zwakste S: ${S5NAAM(S.zwakS[0])} (${fmt(S.zwakS[1],1)})` : null, S.zwakZ ? `Zwakste zone: ${S.zwakZ[0].label} (${fmt(S.zwakZ[1].tot,1)})` : null, `${S.rood.length} rode labels, ${S.verb.length} verbeterpunten`].filter(Boolean); }
+    const S = stats();
+    return [`${fmt(S.N,0)} ritten in ${A.ritten.length} rittypes`, `${fmt(S.M,0)} m afgelegd${S.NM < S.N ? ` (over ${S.NM} van ${S.N} ritten met afstand)` : ""}`,
+      S.MI ? `${fmt(S.sk.verspilling.m / S.MI * 100,0)}% van de ingedeelde meters is verspilling` : null, S.LK ? `${fmt(S.LEEG / S.LK * 100,0)}% van de meters leeg (waar bekend)` : null,
+      S.NT ? `${fmt(S.T/60,0)} min onderweg` : null].filter(Boolean);
+  });
+}
+const TNAAM = t => TYPES.find(x => x[0] === t)?.[1] || t;
+const A3TABS = [["form","Formulier"],["over","A3-overzicht"],["export","Export"]];
+function renderA3(){
+  if (!A3TABS.some(([k]) => k === tab)) tab = "form";
+  app.innerHTML = aHead(A3TABS);
+  $$("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; renderA3(); });
+  const body = $("#tabbody");
+  const draw = () => tab === "form" ? renderA3Form(body) : tab === "over" ? renderA3Over(body) : renderA3Export(body);
+  draw(); bindForm(body, A3ACTS, draw);
+}
+function renderA3Form(body){
+  const m = a3Ontbreekt(), kern = kernoorzaken(), D = A.doel;
+  const sec = (n, inner, uitleg) => `<section class="card stack" id="a3s${n}"><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="nr">${n}</span><h2>${A3STAP[n-1]}${warnIcon(m[n])}</h2></div>${uitleg ? `<p class="muted" style="margin:0">${uitleg}</p>` : ""}${inner}</section>`;
+  const kies = a3Kies();
+  let s = `<div class="stack">`;
+  s += sec(1, `<div class="fields">${fInput("naam","Onderwerp","text",'placeholder="bv. Te veel loopwerk bij het mengen"')}${fInput("eigenaar","Eigenaar")}${fInput("datum","Datum","date")}</div>${fText("achtergrond","Waarom is dit belangrijk?",3,"Welk probleem speelt er en waarom moet het nu opgelost worden?")}`);
+  s += sec(2, `${fText("huidig","Wat zie je nu? (feiten)",4,"Beschrijf wat je gemeten en gezien hebt. Geen oplossingen.")}
+    <h3>Gekoppelde analyses</h3>${kies.length ? `<span class="muted">Koppel analyses uit dit project. Hun kerncijfers staan dan op het A3 en gaan mee in de export.</span>` + kies.map(a => { const on = A.bronnen.includes(a.id);
+      return `<div class="bron"><button data-act="bron" data-id="${a.id}" class="${on?"on":""}" aria-pressed="${on}">${on?"Gekoppeld ✓":"Koppelen"}</button><div style="min-width:0"><b style="color:var(--dark)">${esc(a.naam)}</b> <span class="muted">${esc(TNAAM(a.type))} · ${esc(a.datum||"")} · <a href="#a-${a.id}" style="color:var(--dark)">openen</a></span>${on ? `<ul class="kern-l">${kernKort(a).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div></div>`; }).join("")
+      : `<p class="muted" style="margin:0">Er zijn nog geen andere analyses in dit project. Maak bijvoorbeeld eerst een spaghetti-, heartbeat- of 5S-analyse; die kun je hier koppelen.</p>`}`);
+  s += sec(3, `${fText("doel.tekst","Wat wil je bereiken?",2,"bv. Minder loopwerk tussen magazijn en menglijn")}
+    <div class="fields">${fInput("doel.indicator","Indicator (wat meet je)","text",'placeholder="bv. meters per dag"')}${fInput("doel.eenheid","Eenheid","text",'placeholder="bv. m"')}${fInput("doel.nu","Nu (gemeten)","number",'inputmode="decimal" step="any"')}${fInput("doel.doel","Doelwaarde","number",'inputmode="decimal" step="any"')}${fInput("doel.datum","Uiterlijk","date")}</div>`,
+    "Maak het meetbaar: welke indicator, wat is de waarde nu en waar wil je naartoe.");
+  s += sec(4, `<h3>5x waarom</h3>${A.waarom.map((c,i) => { const st = c.stappen, laatste = [...st].reverse().find(x => !leeg(x.tekst));
+      return `<div class="chain"><div class="lrow"><span class="lab">Probleem</span><input data-p="waarom.@${c.id}.probleem" value="${esc(c.probleem)}" placeholder="bv. Operator loopt 40× per dag naar het magazijn">${delBtn("waarom", c.id, "5x waarom gewist.")}</div>
+        ${st.map((x,j) => `<div class="lrow"><span class="lab">Waarom ${j+1}?</span><input data-p="waarom.@${c.id}.stappen.@${x.id}.tekst" value="${esc(x.tekst)}" placeholder="Omdat…">${x === laatste ? `<span class="pill">kernoorzaak</span>` : ""}${delBtn(`waarom.@${c.id}.stappen`, x.id, "Stap gewist.")}</div>`).join("")}
+        ${st.length < 7 ? `<div class="row">${addBtn(`waarom.@${c.id}.stappen`, "item", "+ Waarom?")}</div>` : ""}</div>`; }).join("")}
+    <div class="row">${addBtn("waarom","waarom","+ 5x waarom", 'data-f="probleem"')}</div>
+    <h3>Visgraat</h3><span class="muted">Zet mogelijke oorzaken per categorie. Vink aan wat volgens de metingen echt een kernoorzaak is.</span>
+    <div class="vis">${VIS.map(([k,l]) => `<div><b style="color:var(--dark)">${l}</b>${(A.visgraat[k]||[]).map(x => `<div class="lrow"><input data-p="visgraat.${k}.@${x.id}.tekst" value="${esc(x.tekst)}" placeholder="Oorzaak"><label class="kern"><input type="checkbox" data-p="visgraat.${k}.@${x.id}.kern" ${x.kern?"checked":""}>kern</label>${delBtn(`visgraat.${k}`, x.id, "Oorzaak gewist.")}</div>`).join("")}<div>${addBtn(`visgraat.${k}`, "vis", "+ Oorzaak")}</div></div>`).join("")}</div>
+    ${kern.length ? `<div class="miss" style="background:var(--cream-m)"><b>Kernoorzaken:</b> ${esc(kern.join(" · "))}</div>` : ""}`,
+    "Zoek de echte oorzaak: vraag steeds waarom, tot je bij iets komt waar je iets aan kunt doen.");
+  s += sec(5, `${A.maatregelen.map(x => `<div class="lrow"><input data-p="maatregelen.@${x.id}.tekst" value="${esc(x.tekst)}" placeholder="Maatregel"><input data-p="maatregelen.@${x.id}.oorzaak" value="${esc(x.oorzaak)}" list="kernlist" placeholder="Pakt welke oorzaak aan?" aria-label="Oorzaak"><select data-p="maatregelen.@${x.id}.cat" aria-label="Indeling">${opts(QLPN, x.cat, "Q/L/P/N…")}</select>${delBtn("maatregelen", x.id, "Maatregel gewist.")}</div>`).join("")}
+    <div class="row">${addBtn("maatregelen","maatr","+ Maatregel")}</div><datalist id="kernlist">${kern.map(k => `<option value="${esc(k)}">`).join("")}</datalist>`,
+    "Per maatregel: welke kernoorzaak pakt hij aan. Indeling: Q quick win, L verbeterlijn, P doen als het past, N niet nu.");
+  const AC = A.acties.filter(x => !leeg(x.tekst));
+  s += sec(6, `${A.acties.map(x => `<div class="lrow"><input data-p="acties.@${x.id}.tekst" value="${esc(x.tekst)}" placeholder="Wat"><input data-p="acties.@${x.id}.wie" value="${esc(x.wie)}" placeholder="Wie" class="kort" aria-label="Wie"><input type="date" data-p="acties.@${x.id}.wanneer" value="${esc(x.wanneer)}" aria-label="Wanneer"><select data-p="acties.@${x.id}.status" aria-label="Status">${opts(ASTATUS, x.status, "")}</select>${delBtn("acties", x.id, "Actie gewist.")}</div>`).join("")}
+    <div class="row">${addBtn("acties","actie","+ Actie")}${AC.length ? `<span class="muted">${AC.filter(x => x.status === "klaar").length} van ${AC.length} klaar</span>` : ""}</div>`, "Wie doet wat, wanneer.");
+  s += sec(7, `${A.opvolging.map(o => `<div class="lrow"><input type="date" data-p="opvolging.@${o.id}.datum" value="${esc(o.datum)}" aria-label="Datum"><input type="number" inputmode="decimal" step="any" data-p="opvolging.@${o.id}.waarde" value="${esc(o.waarde ?? "")}" placeholder="${esc(D.eenheid || "waarde")}" aria-label="Gemeten waarde"><input data-p="opvolging.@${o.id}.tekst" value="${esc(o.tekst)}" placeholder="Toelichting">${delBtn("opvolging", o.id, "Meting gewist.")}</div>`).join("")}
+    <div class="row">${addBtn("opvolging","opv","+ Meting", 'data-f="waarde"')}${opvStatus()}</div>${fText("geleerd","Wat hebben we geleerd? Wat is de nieuwe standaard?",2)}`,
+    `Meet de indicator${leeg(D.indicator) ? "" : ` (${esc(D.indicator)})`} opnieuw nadat de acties klaar zijn, en leg vast wat werkt.`);
+  body.innerHTML = s + negHtml(a3Neg()) + `</div>`;
+}
+function opvStatus(){
+  const D = A.doel, last = [...A.opvolging].filter(o => o.waarde != null).sort((a,b) => String(a.datum).localeCompare(String(b.datum))).at(-1);
+  if (!last || D.nu == null || D.doel == null || D.nu === D.doel) return last ? `<span class="muted">Laatste meting: ${fmtN(last.waarde)} ${esc(D.eenheid)}</span>` : "";
+  const lager = D.doel < D.nu, ok = lager ? last.waarde <= D.doel : last.waarde >= D.doel;
+  return `<span class="muted">Nu ${fmtN(D.nu)} → laatste meting ${fmtN(last.waarde)} ${esc(D.eenheid)} (doel ${fmtN(D.doel)})</span><span class="pill ${ok?"":"o"}" style="${ok?"background:var(--ok)":""}">${ok?"Doel gehaald":"Doel nog niet gehaald"}</span>`;
+}
+const A3ACTS = {
+  bron: b => { const id = b.dataset.id; A.bronnen = A.bronnen.includes(id) ? A.bronnen.filter(x => x !== id) : [...A.bronnen, id]; },
+};
+const pre = (t, leegTxt="Nog niet ingevuld.") => leeg(t) ? `<p class="muted" style="margin:0">${leegTxt}</p>` : `<p class="pre">${esc(t)}</p>`;
+function renderA3Over(body){
+  const m = a3Ontbreekt(), D = A.doel, kern = kernoorzaken();
+  const blok = (n, inner) => `<section class="card stack"><h3><span class="nr" style="width:24px;height:24px;font-size:12px">${n}</span>${A3STAP[n-1]}${warnIcon(m[n])}</h3>${inner}</section>`;
+  const W = A.waarom.filter(c => c.stappen.some(x => !leeg(x.tekst)));
+  const vis = VIS.map(([k,l]) => [l, (A.visgraat[k]||[]).filter(x => !leeg(x.tekst))]).filter(([,v]) => v.length);
+  const MA = A.maatregelen.filter(x => !leeg(x.tekst)), AC = A.acties.filter(x => !leeg(x.tekst)), OP = A.opvolging.filter(o => o.waarde != null);
+  const links = `<div class="a3col">
+    ${blok(1, pre(A.achtergrond))}
+    ${blok(2, pre(A.huidig, a3Gekoppeld().length ? "" : "Nog niet ingevuld.") + a3Gekoppeld().map(a => `<div><b style="color:var(--dark)">${esc(a.naam)}</b> <span class="muted">${esc(TNAAM(a.type))}</span><ul class="kern-l">${kernKort(a).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join(""))}
+    ${blok(3, pre(D.tekst) + (leeg(D.indicator) ? "" : `<div class="kpis"><div class="kpi"><b>${D.nu != null ? fmtN(D.nu) : "–"}</b><small>${esc(D.indicator)} nu${D.eenheid ? ` (${esc(D.eenheid)})` : ""}</small></div><div class="kpi c"><b>${D.doel != null ? fmtN(D.doel) : "–"}</b><small>Doel${D.datum ? `, uiterlijk ${esc(D.datum)}` : ""}</small></div></div>`))}
+    ${blok(4, (W.length ? W.map(c => `<div><b style="color:var(--dark)">${esc(c.probleem || "Probleem")}</b><ol style="margin:4px 0 0;padding-left:20px">${c.stappen.filter(x => !leeg(x.tekst)).map(x => `<li>${esc(x.tekst)}</li>`).join("")}</ol></div>`).join("") : "")
+      + (vis.length ? `<div class="tscroll"><table><tbody>${vis.map(([l,v]) => `<tr><td style="width:30%"><b>${l}</b></td><td>${v.map(x => x.kern ? `<b>${esc(x.tekst)} (kern)</b>` : esc(x.tekst)).join("; ")}</td></tr>`).join("")}</tbody></table></div>` : "")
+      + (kern.length ? `<div class="miss" style="background:var(--cream-m)"><b>Kernoorzaken:</b> ${esc(kern.join(" · "))}</div>` : (W.length || vis.length ? "" : pre(""))))}
+  </div>`;
+  const rechts = `<div class="a3col">
+    ${blok(5, MA.length ? `<div class="tscroll"><table><thead><tr><th>Maatregel</th><th>Oorzaak</th><th>Q/L/P/N</th></tr></thead><tbody>${MA.map(x => `<tr><td>${esc(x.tekst)}</td><td>${esc(x.oorzaak || "–")}</td><td>${esc(x.cat || "–")}</td></tr>`).join("")}</tbody></table></div>` : pre(""))}
+    ${blok(6, AC.length ? `<div class="tscroll"><table><thead><tr><th>Wat</th><th>Wie</th><th>Wanneer</th><th>Status</th></tr></thead><tbody>${AC.map(x => `<tr><td>${esc(x.tekst)}</td><td>${esc(x.wie || "–")}</td><td>${esc(x.wanneer || "–")}</td><td>${esc(ASTATUS.find(s => s[0] === x.status)?.[1] || "Open")}</td></tr>`).join("")}</tbody></table></div>` : pre(""))}
+    ${blok(7, (OP.length ? `<div class="tscroll"><table><thead><tr><th>Datum</th><th class="r">${esc(D.indicator || "Waarde")}</th><th>Toelichting</th></tr></thead><tbody>${OP.map(o => `<tr><td>${esc(o.datum || "–")}</td><td class="r num">${fmtN(o.waarde)} ${esc(D.eenheid)}</td><td>${esc(o.tekst || "")}</td></tr>`).join("")}</tbody></table></div><div class="row">${opvStatus()}</div>` : "") + (leeg(A.geleerd) ? (OP.length ? "" : pre("")) : `<b style="color:var(--dark)">Geleerd / nieuwe standaard</b>${pre(A.geleerd)}`))}
+  </div>`;
+  body.innerHTML = `<div class="stack"><div class="row between noprint"><span class="muted">${esc([A.eigenaar ? "Eigenaar: " + A.eigenaar : "", A.datum].filter(Boolean).join(" · "))}</span><button data-act="print">Afdrukken of opslaan als PDF</button></div><div class="a3">${links}${rechts}</div></div>`;
+}
+A3ACTS.print = () => { window.print(); return false; };
+function a3Md(){
+  const L = mdKop("A3"), D = A.doel, m = a3Ontbreekt(), kern = kernoorzaken(), G = a3Gekoppeld();
+  L.push(`- Eigenaar: ${A.eigenaar||"-"}`, "", "Uitleg: A3 in zeven stappen. De huidige situatie is onderbouwd met de gekoppelde analyses (kerncijfers hieronder, volledige export in de map 'gekoppeld'). Kernoorzaak = de laatste waarom van elke 5x-waarom-ketting en de oorzaken die in de visgraat als kern zijn aangevinkt.", "");
+  L.push("## Volledigheid", ""); const open = Object.entries(m).filter(([,v]) => v.length);
+  if (!open.length) L.push("Alle zeven stappen zijn ingevuld."); for (const [n,v] of open) L.push(`- ${n}. ${A3STAP[n-1]}: ${v.join("; ")}`); L.push("");
+  L.push("## 1. Achtergrond", "", leeg(A.achtergrond) ? "-" : A.achtergrond, "");
+  L.push("## 2. Huidige situatie", "", leeg(A.huidig) ? "-" : A.huidig, "");
+  if (G.length){ L.push("### Gekoppelde analyses", ""); for (const a of G){ L.push(`- ${a.naam} (${TNAAM(a.type)}, ${a.datum||"-"}): bestanden in gekoppeld/${slug(a.naam)}/`); for (const x of kernKort(a)) L.push(`  - ${x}`); } L.push(""); }
+  L.push("## 3. Doel", "", leeg(D.tekst) ? "-" : D.tekst, "");
+  if (!leeg(D.indicator)) L.push(`- Indicator: ${D.indicator}${D.eenheid ? ` (${D.eenheid})` : ""}`, `- Nu: ${D.nu ?? "-"}`, `- Doelwaarde: ${D.doel ?? "-"}`, `- Uiterlijk: ${D.datum || "-"}`, "");
+  L.push("## 4. Oorzaakanalyse", "");
+  A.waarom.filter(c => c.stappen.some(x => !leeg(x.tekst))).forEach((c,i) => { L.push(`### 5x waarom ${i+1}: ${c.probleem || "-"}`, ""); c.stappen.filter(x => !leeg(x.tekst)).forEach((x,j) => L.push(`${j+1}. ${x.tekst}`)); L.push(""); });
+  const vis = VIS.map(([k,l]) => [l, (A.visgraat[k]||[]).filter(x => !leeg(x.tekst))]).filter(([,v]) => v.length);
+  if (vis.length){ L.push("### Visgraat", ""); mdT(L, ["Categorie","Oorzaken"], vis.map(([l,v]) => [l, v.map(x => x.tekst + (x.kern ? " (kern)" : "")).join("; ")])); }
+  L.push(`Kernoorzaken: ${kern.length ? kern.join("; ") : "-"}`, "");
+  L.push("## 5. Tegenmaatregelen", ""); const MA = A.maatregelen.filter(x => !leeg(x.tekst));
+  if (MA.length) mdT(L, ["Maatregel","Pakt oorzaak aan","Q/L/P/N"], MA.map(x => [x.tekst, x.oorzaak || "-", x.cat || "-"])); else L.push("-", "");
+  L.push("## 6. Plan", ""); const AC = A.acties.filter(x => !leeg(x.tekst));
+  if (AC.length) mdT(L, ["Wat","Wie","Wanneer","Status"], AC.map(x => [x.tekst, x.wie || "-", x.wanneer || "-", ASTATUS.find(s => s[0] === x.status)?.[1] || "Open"])); else L.push("-", "");
+  L.push("## 7. Opvolging", ""); const OP = A.opvolging.filter(o => o.waarde != null);
+  if (OP.length) mdT(L, ["Datum", `${D.indicator || "Waarde"}${D.eenheid ? ` (${D.eenheid})` : ""}`, "Toelichting"], OP.map(o => [o.datum || "-", o.waarde, o.tekst || ""])); else L.push("Nog geen opvolgmeting.", "");
+  if (!leeg(A.geleerd)) L.push("Geleerd / nieuwe standaard: " + A.geleerd.replace(/\n/g," "), "");
+  const neg = a3Neg(); L.push("## Niet meegeteld (controleren)", ""); if (!neg.length) L.push("Niets."); neg.forEach(([w,y]) => L.push(`- ${w}: ${y}`)); L.push("");
+  L.push("## Vraag aan Claude", "", "Werk dit uit tot een A3 in de Ubrands-stijl op één blad: titel = onderwerp, ondertitel = conclusie in één zin, korte concrete zinnen, bron per observatie (data / vloer / gesprek). Controleer de logica: sluit het doel aan op het probleem, volgt elke maatregel uit een kernoorzaak, heeft elke maatregel een actie met eigenaar en datum. Gebruik de gekoppelde analyses als onderbouwing van de huidige situatie. Benoem wat ontbreekt. Doe geen aannames die niet uit de data volgen.");
+  return L.join("\n");
+}
+function a3Csv(){
+  const rows = [["Soort","Omschrijving","Oorzaak / wie","Wanneer / indeling","Status / waarde"]];
+  for (const x of A.maatregelen) if (!leeg(x.tekst)) rows.push(["maatregel", x.tekst, x.oorzaak, x.cat, ""]);
+  for (const x of A.acties) if (!leeg(x.tekst)) rows.push(["actie", x.tekst, x.wie, x.wanneer, ASTATUS.find(s => s[0] === x.status)?.[1] || "Open"]);
+  for (const o of A.opvolging) if (o.waarde != null) rows.push(["opvolging", o.tekst, "", o.datum, o.waarde]);
+  return csvOut(rows);
+}
+function renderA3Export(body){
+  exportView(body, a3Md(), "Download alles in één bestand (het A3, de acties en de export van elke gekoppelde analyse, met plattegronden) en sleep het in een Claude-chat. Of kopieer alleen de tekst.",
+    [["Maatregelen en acties als CSV (Excel)", () => saveFile(slug(A.naam) + "-acties.csv", a3Csv())], ["A3-overzicht afdrukken", () => { tab = "over"; renderA3(); setTimeout(() => window.print(), 300); }]]);
 }
 
 /* ================= start ================= */
