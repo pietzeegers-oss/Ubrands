@@ -197,6 +197,14 @@ tfoot td{font-weight:700;border-bottom:0}
 .kies{display:flex;flex-direction:column;gap:6px}
 .kies .chips button{font-size:15px}
 @media (max-width:520px){.rit.rl .rit-h{grid-template-columns:auto minmax(0,1fr)}.rit.rl .rit-h .counter{grid-column:1/-1;justify-content:flex-end}}
+.note{min-width:34px!important;min-height:34px;padding:0!important;border:0;background:none;color:var(--mute);font-size:17px}
+.note.heeft{color:var(--dark)}
+.notitie{background:var(--white);border-color:var(--sand)}
+.notitie input{flex:1 1 200px;width:auto}
+.lagen{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--sand);background:var(--white)}
+.lagen .chips button{min-height:32px;font-size:13px;padding:3px 10px}
+.lagen .chips button:not(.on){text-decoration:line-through;color:var(--mute)}
+.dist div.afw{border-color:var(--orange);background:#FFF1DE}
 /* 5S en A3 */
 .scores{display:flex;flex-wrap:wrap;gap:4px}
 .scores button{min-width:38px;min-height:38px;padding:0 7px;border-radius:10px}
@@ -577,14 +585,23 @@ function stations(){ const n = {};
 function hulpmiddelen(){ const eigen = A.ritten.map(r => String(r.hulpmiddel||"").trim()).filter(t => t && !HULP.includes(t)); return [...HULP, ...new Set(eigen)]; }
 function kiesHtml(r, k, label, list, vb){ const v = String(r[k]||"").trim();
   return `<div class="kies"><label class="f">${label}<input data-k="${k}" value="${esc(r[k])}" placeholder="${list.length ? "Tik hieronder, of typ een nieuwe" : "Typ hier, " + vb}"></label>${list.length ? `<div class="chips">${list.map(x => `<button data-act="kies" data-f="${k}" data-v="${esc(x)}" class="${x===v?"on":""}">${esc(x)}</button>`).join("")}</div>` : ""}</div>`; }
+let noteRit = null;
+/* afstand uit de getekende lijn: verhouding meters/lengte uit je eigen ingevulde ritten (tekening hoeft niet op schaal); alleen ter controle */
+function lijnSchat(){
+  const PL = A.plans.huidig, rows = A.ritten.map(r => { const pts = r.route?.huidig || [], px = pts.length > 1 ? lenPx(pts) : null, zelf = +r.afstandZelf > 0 ? +r.afstandZelf : null; return {r, px, zelf, ratio: px && zelf ? zelf/px : null}; });
+  const ratios = rows.map(x => x.ratio).filter(x => x != null), ref = ratios.length >= 2 ? median(ratios) : (PL.ppm ? 1/PL.ppm : null), out = {};
+  for (const x of rows) out[x.r.id] = {px:x.px, zelf:x.zelf, schat: x.px && ref ? x.px*ref : null, afw: x.ratio != null && afwijkend(x.ratio, ratios), bron: ratios.length >= 2 ? "eigen meters" : "schaal"};
+  return out;
+}
 function ritHtml(r){
-  const c = ritCalc(A, r), open = openRit === r.id;
+  const c = ritCalc(A, r), open = openRit === r.id, LS = lijnSchat()[r.id] || {};
   const sub = [r.van && r.naar ? `${r.van} → ${r.naar}` : (r.van||r.naar), r.hulpmiddel, r.heenTerug ? "heen en terug" : null, c.perRit!=null ? `${fmt(c.perRit,0)} m per rit` : null].filter(Boolean).join(" · ");
   let s = `<div class="rit rl ${open?"open":""}" data-rid="${r.id}">
     <div class="rit-h"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span>
-      <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(r.naam || "Nieuw rittype")} <span class="pill soft">${SNAME(r.stroom)}</span>${warnIcon(ritOntbreekt(r))}</b><small>${r.soort?`<span class="pill sk-${r.soort}" style="margin-right:4px">${SKNAME(r.soort)}</span>`:""}${esc(sub || "Tik om in te vullen")}</small></div>
-      <div class="counter"><button data-act="min" aria-label="Eén rit minder">−</button><span class="n num">${+r.aantal||0}</span><button class="plus" data-act="plus" aria-label="Turven: één rit erbij">+1</button>${r.lopend?"":`<button class="meet" data-act="meet" aria-label="Rit meten: start">Meet</button>`}</div>
-      ${r.lopend?`<div class="loopt">${langTekst(r.lopend)}<b>Meting loopt sinds ${klok(r.lopend)}</b><button class="pri" data-act="stopmeet">Stop</button><button class="ghost" data-act="annmeet">Annuleren</button><span class="muted">Stop telt als één rit.</span></div>`:""}</div>`;
+      <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(r.naam || "Nieuw rittype")} <span class="pill soft">${SNAME(r.stroom)}</span>${warnIcon(ritOntbreekt(r))}</b><small>${r.soort?`<span class="pill sk-${r.soort}" style="margin-right:4px">${SKNAME(r.soort)}</span>`:""}${esc(sub || "Tik om in te vullen")}${LS.afw ? ` · <span style="color:var(--coral-d)">⚠ afstand controleren</span>` : ""}${leeg(r.opmerking) ? "" : `<span style="display:block">✎ ${esc(String(r.opmerking).slice(0,80))}${String(r.opmerking).length > 80 ? "…" : ""}</span>`}</small></div>
+      <div class="counter"><button class="note ${leeg(r.opmerking)?"":"heeft"}" data-act="note" aria-label="Notitie" title="${esc(r.opmerking || "Notitie toevoegen")}">✎</button><button data-act="min" aria-label="Eén rit minder">−</button><span class="n num">${+r.aantal||0}</span><button class="plus" data-act="plus" aria-label="Turven: één rit erbij">+1</button>${r.lopend?"":`<button class="meet" data-act="meet" aria-label="Rit meten: start">Meet</button>`}</div>
+      ${r.lopend?`<div class="loopt">${langTekst(r.lopend)}<b>Meting loopt sinds ${klok(r.lopend)}</b><button class="pri" data-act="stopmeet">Stop</button><button class="ghost" data-act="annmeet">Annuleren</button><span class="muted">Stop telt als één rit.</span></div>`:""}
+      ${noteRit === r.id && !open ? `<div class="loopt notitie"><input data-k="opmerking" value="${esc(r.opmerking)}" placeholder="Notitie bij dit rittype" aria-label="Notitie"><button data-act="note" class="dark">Klaar</button></div>` : ""}</div>`;
   if (open){
     s += `<div class="rit-b">
       ${missBox(ritOntbreekt(r))}
@@ -613,6 +630,7 @@ function ritHtml(r){
         <div><small>App, uit route huidig</small><b class="num">${c.app!=null?fmt(c.app,1)+" m":"geen route"}</b></div>
         <div><small>Nieuwe situatie</small><b class="num">${c.nieuw!=null?fmt(c.nieuw,1)+" m":"geen route"}</b></div>
         <div><small>Totaal deze meting</small><b class="num">${fmt(c.totaal,0)} m</b></div>
+        <div class="${LS.afw?"afw":""}"><small>Schatting uit tekening</small><b class="num">${LS.schat != null ? "± " + fmt(LS.schat,0) + " m" : "–"}</b><small>${LS.afw ? "⚠ Je ingevulde meters wijken sterk af van de tekening, vergeleken met de andere ritten. Klopt de afstand of de route?" : LS.schat != null ? "Alleen ter controle, telt niet mee." : (r.route?.huidig||[]).length > 1 ? "Vul bij twee ritten zelf meters in, dan schat de app de rest." : "Teken de route om te vergelijken."}</small></div>
       </div>
       <div class="row"><button data-act="drawH">Route tekenen (huidig)</button><button data-act="drawN">Route tekenen (nieuw)</button></div>
       <div class="stack" style="gap:6px"><div class="row between"><h3>Stops onderweg</h3><button data-act="addstop">Stop toevoegen</button></div>
@@ -640,7 +658,7 @@ function bindRitlog(body){
       else { // kop en afstanden bijwerken zonder focus te verliezen
         const c = ritCalc(A, r), box = $(`[data-rid="${r.id}"]`, list);
         $(".counter .n", box).textContent = +r.aantal||0;
-        const b = $$(".dist b", box); b[3].textContent = fmt(c.totaal,0) + " m"; b[0].textContent = c.zelf!=null ? fmt(c.zelf,1)+" m" : "–";
+        const b = $$(".dist b", box); if (b.length){ b[3].textContent = fmt(c.totaal,0) + " m"; b[0].textContent = c.zelf!=null ? fmt(c.zelf,1)+" m" : "–"; }
         $(".main b", box).firstChild.textContent = (r.naam || "Nieuw rittype") + " ";
       }
     } else if (el.dataset.s){
@@ -663,6 +681,8 @@ function bindRitlog(body){
     }
     else if (act === "annmeet"){ r.lopend = null; touchA(); redraw(r); }
     else if (act === "delmeet"){ const m = r.metingen.splice(+b.dataset.i, 1)[0]; r.aantal = Math.max(0, (+r.aantal||0) - 1); touchA(); redraw(r); gewist(`Meting ${fmtT(m?.sec)} gewist.`); }
+    else if (act === "note"){ if (openRit === r.id){ const t = $(`[data-rid="${r.id}"] textarea[data-k="opmerking"]`); t?.scrollIntoView({block:"center"}); t?.focus(); return; }
+      noteRit = noteRit === r.id ? null : r.id; redraw(r); if (noteRit) setTimeout(() => $(`[data-rid="${r.id}"] .notitie input`)?.focus(), 20); }
     else if (act === "kies"){ const f = b.dataset.f; r[f] = String(r[f]||"").trim() === b.dataset.v ? "" : b.dataset.v; touchA(); redraw(r); }
     else if (act === "soort"){ r.soort = r.soort === b.dataset.v ? null : b.dataset.v; if (r.soort !== "verspilling") r.redenen = []; touchA(); redraw(r); }
     else if (act === "reden"){ const v = b.dataset.v; r.redenen ||= []; r.redenen = r.redenen.includes(v) ? r.redenen.filter(x => x !== v) : r.redenen.concat(v); touchA(); redraw(r); }
@@ -691,6 +711,35 @@ const HINTS5 = {
   gum: "Tik op een zone of 5S-locatie om hem te wissen."
 };
 let undo = []; let calib = []; let drawStyle = "recht", vsel = null, full = false, hlV = false;
+/* lagen: alleen voor het scherm (niet opgeslagen, niet in de export) */
+let lagenOpen = false, heat = false; const uit = {stroom:new Set(), soort:new Set(), hulp:new Set()};
+const verbergN = () => uit.stroom.size + uit.soort.size + uit.hulp.size;
+const zichtbaar = r => !uit.stroom.has(r.stroom) && !uit.soort.has(r.soort || "geen") && !uit.hulp.has(String(r.hulpmiddel||"").trim() || "Onbekend");
+function lagenHtml(){
+  const chip = (g, v, l, kleur) => `<button data-laag="${g}:${esc(v)}" class="${uit[g].has(v)?"":"on"}">${kleur?`<i class="dot" style="background:${kleur};margin-right:5px;box-shadow:0 0 0 1.5px #fff"></i>`:""}${esc(l)}</button>`;
+  const hulp = [...new Set(A.ritten.map(r => String(r.hulpmiddel||"").trim() || "Onbekend"))];
+  return `<div class="lagen"><div class="row between"><b style="color:var(--dark)">Lagen tonen of verbergen</b>${verbergN()?`<button id="lagenAll" class="ghost">Alles tonen</button>`:""}</div>
+    <div class="chips">${STROMEN.map(x => chip("stroom", x[0], x[1], x[3])).join("")}</div>
+    <div class="chips">${SOORT.map(x => chip("soort", x[0], x[1], x[2])).join("")}${chip("soort","geen","Niet ingedeeld","#A49FB3")}</div>
+    ${hulp.length ? `<div class="chips">${hulp.map(h => chip("hulp", h, h)).join("")}</div>` : ""}</div>`;
+}
+const heatKleur = t => t > .66 ? "#FF574E" : t > .33 ? "#F08C1E" : "#FFAB54";
+/* drukte: per vak op de plattegrond het aantal ritten dat erdoorheen gaat (heen en terug telt dubbel) */
+function heatSvg(PL, pl, filter){
+  const c = Math.max(PL.w, PL.h) / 60, cols = Math.ceil(PL.w / c), grid = new Map();
+  for (const r of A.ritten){
+    if (filter && !zichtbaar(r)) continue;
+    const pts = r.route?.[pl] || [], n = (+r.aantal||0) * (r.heenTerug ? 2 : 1); if (pts.length < 2 || !n) continue;
+    const seen = new Set();
+    for (let i=1;i<pts.length;i++){ const a = pts[i-1], b = pts[i], steps = Math.max(1, Math.ceil(d2(a,b) / (c/3)));
+      for (let j=0;j<=steps;j++){ const x = Math.min(PL.w-1, Math.max(0, a[0]+(b[0]-a[0])*j/steps)), y = Math.min(PL.h-1, Math.max(0, a[1]+(b[1]-a[1])*j/steps)); seen.add(Math.floor(x/c) + Math.floor(y/c)*cols); } }
+    for (const key of seen) grid.set(key, (grid.get(key)||0) + n);
+  }
+  if (!grid.size) return {svg:"", max:0, c};
+  const max = Math.max(...grid.values()); let s = `<g filter="url(#heatblur)">`;
+  for (const [key,v] of grid){ const x = (key % cols)*c, y = Math.floor(key/cols)*c, t = v/max; s += `<rect x="${x - c*.3}" y="${y - c*.3}" width="${c*1.6}" height="${c*1.6}" fill="${heatKleur(t)}" fill-opacity="${(.3 + .6*t).toFixed(2)}"/>`; }
+  return {svg: s + `</g>`, max, c};
+}
 function renderKaart(body){
   if (A.type === "5s"){ plan = "huidig"; if (!["pan","zone","s5","gum"].includes(mode)) mode = "pan"; }
   const PL = A.plans[plan];
@@ -709,8 +758,9 @@ function renderKaart(body){
       ${(A.type === "5s" ? [["pan","Bekijken"],["zone","Zone"],["s5","5S-locatie"],["gum","Gum"]] : [["pan","Bekijken"],["route","Route"],["zone","Zone"],["s5","5S-locatie"],["kruis","Kruising"],["schaal","Schaal"],["gum","Gum"]]).map(([k,l]) => `<button data-mode="${k}" class="${mode===k?"on":""}">${l}</button>`).join("")}
       <span style="flex:1"></span>
       <button id="zo" aria-label="Uitzoomen">−</button><button id="zi" aria-label="Inzoomen">+</button><button id="zf" title="Passend maken">Passend</button>
-      ${A.type === "5s" ? "" : `<button id="hlv" class="${hlV?"on":""}">Verspilling uitlichten</button>`}<button id="fs" class="${full?"on":""}">${full?"Klein scherm":"Groot scherm"}</button>
+      ${A.type === "5s" ? "" : `<button id="lagenB" class="${lagenOpen||verbergN()?"on":""}">Lagen${verbergN()?` (${verbergN()} uit)`:""}</button><button id="heatB" class="${heat?"on":""}">Drukte-kaart</button>`}<button id="fs" class="${full?"on":""}">${full?"Klein scherm":"Groot scherm"}</button>
     </div>
+    ${A.type !== "5s" && lagenOpen ? lagenHtml() : ""}
     <div class="hint" id="hint"></div>
     <div class="mapwrap" id="mw"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="legend">${A.type === "5s" ? [["#2F7D4F","Zonescore 4 tot 5"],["#FFAB54","2 tot 4"],["#FF574E","0 tot 2"],["#A49FB3","Nog niet volledig geaudit"]].map(([c,l]) => `<span><i class="dot" style="background:${c}"></i>${l}</span>`).join("") : STROMEN.map(x => `<span><i class="dot" style="background:${x[3]}"></i>${x[1]}</span>`).join("") + `
@@ -725,7 +775,10 @@ function renderKaart(body){
   $("#zi").onclick = () => setZoom(zoom*1.4, null, null, true);
   $("#zo").onclick = () => setZoom(zoom/1.4, null, null, true);
   $("#zf").onclick = () => { zoom = 1; drawMap(); $("#mw").scrollTo(0,0); };
-  if ($("#hlv")) $("#hlv").onclick = () => { hlV = !hlV; renderKaart(body); };
+  if ($("#lagenB")) $("#lagenB").onclick = () => { lagenOpen = !lagenOpen; renderKaart(body); };
+  if ($("#heatB")) $("#heatB").onclick = () => { heat = !heat; renderKaart(body); };
+  $$("[data-laag]").forEach(b => b.onclick = () => { const [g,v] = b.dataset.laag.split(":"); uit[g].has(v) ? uit[g].delete(v) : uit[g].add(v); renderKaart(body); });
+  if ($("#lagenAll")) $("#lagenAll").onclick = () => { for (const g in uit) uit[g].clear(); renderKaart(body); };
   $("#fs").onclick = () => { full = !full; document.body.style.overflow = full ? "hidden" : ""; renderKaart(body); };
   $("#upl").onchange = e => { const f = e.target.files[0]; e.target.value = ""; uploadPlan(f, body); };
   if ($("#cpimg")) $("#cpimg").onclick = () => copyHuidig(body);
@@ -778,13 +831,15 @@ function mapSvg(PL, pl, opts={}){
       <text x="${z.x + 8*k}" y="${z.y + 20*k}" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${15*k}" fill="#1B0E42">${esc(z.label)}${c5 ? (c5.tot != null ? " · " + fmt(c5.tot,1) : c5.beantw ? ` · ${c5.beantw}/${c5.totQ}` : "") : ""}</text>${c5 && (c5.rood || c5.verb) ? `<text x="${z.x + 8*k}" y="${z.y + 38*k}" font-family="Fustat,Arial,sans-serif" font-weight="500" font-size="${12*k}" fill="#1B0E42">${[c5.rood ? c5.rood + " rood" : "", c5.verb ? c5.verb + " verbeter" : ""].filter(Boolean).join(" · ")}</text>` : ""}</g>`;
   }
   const maxN = Math.max(1, ...A.ritten.map(r => +r.aantal||0));
+  if (opts.heat){ const H2 = heatSvg(PL, pl, opts.filter); s = s.replace("</defs>", `<filter id="heatblur" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="${(H2.c*.45).toFixed(1)}"/></filter></defs>`) + H2.svg; opts.heatMax = H2.max; }
   for (const r of A.ritten){
+    if (opts.filter && !zichtbaar(r) && r.id !== opts.active) continue;
     const pts = r.route?.[pl] || []; if (pts.length < 1) continue;
     const col = SCOL(r.stroom), act = opts.active === r.id, isSel = sel && sel.kind==="rit" && sel.id===r.id;
     const w = (2.5 + 7 * Math.sqrt((+r.aantal||0)/maxN)) * k;
     const P2 = pts.map(p => p.join(",")).join(" ");
     if (act || isSel) s += `<polyline points="${P2}" fill="none" stroke="#FFAB54" stroke-opacity=".55" stroke-width="${w + 8*k}" stroke-linecap="round" stroke-linejoin="round"/>`;
-    const op = opts.hlV ? (r.soort === "verspilling" ? 1 : .15) : .9;
+    const op = opts.heat ? .35 : opts.hlV ? (r.soort === "verspilling" ? 1 : .15) : .9;
     s += `<polyline data-hit="rit:${r.id}" points="${P2}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m-${r.stroom})" ${r.heenTerug?`marker-start="url(#m-${r.stroom})"`:""}/>`;
     s += `<polyline data-hit="rit:${r.id}" points="${P2}" fill="none" stroke="transparent" stroke-width="${Math.max(w, 18*k)}"/>`;
     const p0 = pts[0];
@@ -820,8 +875,9 @@ function drawMap(){
   svg.setAttribute("viewBox", `0 0 ${PL.w} ${PL.h}`);
   sizeSvg();
   const hr = 8 / Math.max(scr(), 1e-6);
-  svg.innerHTML = mapSvg(PL, plan, {active: mode==="route" ? activeRit : null, handles: mode==="route" ? activeRit : null, hr, z:zoom, hlV, calib: mode==="schaal" ? calib : null, ghost, autoX:true});
-  $("#scl").textContent = PL.ppm ? `Schaal ${fmt(PL.ppm,1)} px per m · vlak ca. ${fmt(PL.w/PL.ppm,0)} × ${fmt(PL.h/PL.ppm,0)} m · zoom ${fmt(zoom,1)}×` : "Schaal nog niet ingesteld";
+  svg.innerHTML = mapSvg(PL, plan, {active: mode==="route" ? activeRit : null, handles: mode==="route" ? activeRit : null, hr, z:zoom, hlV, heat: heat && A.type !== "5s", filter:true, calib: mode==="schaal" ? calib : null, ghost, autoX:true});
+  const hm = heat && A.type !== "5s" ? heatSvg(PL, plan, true).max : 0;
+  $("#scl").textContent = (heat && A.type !== "5s" ? (hm ? `Drukte-kaart: oranje = rustig, rood = drukst (${hm} ritten door één vak). ` : "Drukte-kaart: nog geen routes met ritten. ") : "") + (verbergN() && A.type !== "5s" ? `${A.ritten.filter(r => !zichtbaar(r)).length} rittypes verborgen. ` : "") + (PL.ppm ? `Schaal ${fmt(PL.ppm,1)} px per m · vlak ca. ${fmt(PL.w/PL.ppm,0)} × ${fmt(PL.h/PL.ppm,0)} m · zoom ${fmt(zoom,1)}×` : "Schaal nog niet ingesteld");
 }
 function ptAt(cx, cy){ const svg = $("#svg"); const p = svg.createSVGPoint(); p.x = cx; p.y = cy; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; }
 function setZoom(z, cx, cy, redraw, anchor){
@@ -1200,11 +1256,15 @@ function md(){
   t(["Routes die kruisen (huidig)","Aantal"], Object.entries(pairs).sort((a,b)=>b[1]-a[1]));
   if (PLh.kruis.length) t(["Gemarkeerd","Soort","Toelichting"], PLh.kruis.map((m,i) => ["K"+(i+1), KNAME(m.soort), m.notitie||"-"]));
   if (PLh.zones.length || PLh.s5.length){ L.push("## Zones en 5S-locaties (huidig)", ""); L.push("- Zones: " + (PLh.zones.map(z => z.label).join(", ") || "-")); L.push("- 5S-locaties: " + (PLh.s5.map(z => z.label).join(", ") || "-"), ""); }
+  { const LS = lijnSchat(), rs = A.ritten.filter(r => LS[r.id]?.schat != null);
+    if (rs.length){ L.push("## Afstand controleren (schatting uit de tekening)", "", `De plattegrond is vaak niet op schaal. Daarom schat de app de afstand uit de lengte van de getekende route, met de verhouding uit ${LS[rs[0].id].bron === "eigen meters" ? "je eigen ingevulde meters (mediaan)" : "de ingestelde schaal"}. Alleen een controle; telt niet mee in de kerncijfers. ⚠ = verhouding wijkt meer dan 2× af van de andere ritten.`, "");
+      t(["Rittype","m zelf","m schatting tekening","Let op"], rs.map(r => [`R${r.nr} ${r.naam}`, LS[r.id].zelf != null ? fmt(LS[r.id].zelf,1) : "-", fmt(LS[r.id].schat,0), LS[r.id].afw ? "⚠ wijkt af" : ""])); } }
   L.push("## Niet meegeteld (controleren)", "");
   if (!S.neg.length) L.push("Niets: alle gegevens zijn meegeteld.", "");
   else { S.neg.forEach(([w,y]) => L.push(`- ${w}: ${y}`)); L.push(""); }
   L.push("## Bijlagen in de zip", "");
   L.push("- plattegrond-huidig-met-routes.png en plattegrond-nieuw-met-routes.png: routes per stroom (kleur), lijndikte = aantal ritten, met zones, 5S-locaties en kruisingen.");
+  L.push("- plattegrond-…-drukte.png: drukte-kaart, per vak het aantal ritten dat erdoorheen gaat (heen en terug dubbel); oranje = rustig, rood = drukst.");
   L.push("- plattegrond-…-kaal.jpg: de plattegrond zonder tekeningen, om zelf een kaart op te maken.");
   L.push("- …-routes.json: per rittype de routepunten in pixels en meters, het aantal ritten (voor lijndikte), stroom, soort en afstand.", "");
   L.push("## Vraag aan Claude", "");
@@ -1271,15 +1331,15 @@ function routesJson(){
     plattegronden: { huidig: plan("huidig"), nieuw: plan("nieuw") },
     ritten: A.ritten.map(r => { const c = ritCalc(A, r); return { nr:"R"+r.nr, naam:r.naam, stroom:SNAME(r.stroom), kleur:SCOL(r.stroom), soort:r.soort?SKNAME(r.soort):null, redenen:r.redenen||[], van:r.van, naar:r.naar, hulpmiddel:r.hulpmiddel, aantal:c.n, heen_en_terug:!!r.heenTerug, heen:r.heen, terug:r.heenTerug?r.terug:null, afstand_enkel_m:c.enkel, afstand_bron:c.bron, meters_totaal:+c.totaal.toFixed(1), tijd_per_rit_s:c.tijd, onvolledig:ritOntbreekt(r), route:{ huidig:pts(r,"huidig"), nieuw:pts(r,"nieuw") } }; }) }, null, 2);
 }
-async function pngBlob(pl){
+async function pngBlob(pl, extra={}){
   const PL = A.plans[pl], W = PL.w, H = PL.h, sc = Math.min(2, 3000/Math.max(W,H)), foot = 70;
-  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${mapSvg(PL, pl, {noImg:true, gid:"expg"})}</svg>`;
+  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${mapSvg(PL, pl, Object.assign({noImg:true, gid:"expg"}, extra))}</svg>`;
   const c = document.createElement("canvas"); c.width = Math.round(W*sc); c.height = Math.round((H+foot)*sc);
   const g = c.getContext("2d"); g.scale(sc,sc); g.fillStyle = "#FFF5E6"; g.fillRect(0,0,W,H+foot);
   const load = src => new Promise((ok,no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   if (imgUrl(PL)) g.drawImage(await load(imgUrl(PL)), 0, 0, W, H);
   const u = URL.createObjectURL(new Blob([xml], {type:"image/svg+xml"})); g.drawImage(await load(u), 0, 0, W, H); URL.revokeObjectURL(u);
-  g.fillStyle = "#1B0E42"; g.font = "700 22px Fustat, Arial, sans-serif"; g.fillText(A.type === "5s" ? `${A.naam} · 5S-score per zone (groen 4–5, oranje 2–4, rood 0–2, grijs onvolledig)` : `${A.naam} · ${pl==="huidig"?"huidige situatie":"nieuwe situatie"} · lijndikte = aantal ritten`, 14, H+30);
+  g.fillStyle = "#1B0E42"; g.font = "700 22px Fustat, Arial, sans-serif"; g.fillText(extra.heat ? `${A.naam} · drukte-kaart ${pl==="huidig"?"huidige":"nieuwe"} situatie · oranje = rustig, rood = drukst` : A.type === "5s" ? `${A.naam} · 5S-score per zone (groen 4–5, oranje 2–4, rood 0–2, grijs onvolledig)` : `${A.naam} · ${pl==="huidig"?"huidige situatie":"nieuwe situatie"} · lijndikte = aantal ritten`, 14, H+30);
   g.fillStyle = "#5F567B"; g.font = "15px Fustat, Arial, sans-serif"; g.fillText([P.klant,P.locatie,A.datum].filter(Boolean).join(" · "), 14, H+54);
   return new Promise((ok,no) => c.toBlob(b => b ? ok(b) : no(new Error("png")), "image/png"));
 }
@@ -1753,6 +1813,7 @@ async function analyseFiles(dir=""){
     if (!heeft) continue;
     if (PL.img?.ref) await loadImg(PL.img.ref);
     files.push({name:`${dir}plattegrond-${pl}-${wat}.png`, data: await pngBlob(pl)});
+    if (A.type === "spaghetti" && A.ritten.some(r => (r.route?.[pl]||[]).length > 1 && +r.aantal > 0)) files.push({name:`${dir}plattegrond-${pl}-drukte.png`, data: await pngBlob(pl, {heat:true})});
     if (PL.img?.ref){ const d = await store.get("plattegronden", PL.img.ref); const blob = d?.blob || (d?.data ? await (await fetch(d.data)).blob() : null); if (blob) files.push({name:`${dir}plattegrond-${pl}-kaal.jpg`, data:blob}); }
   } };
   if (A.type === "heartbeat") files.push({name:base + ".md", data:hbMd()}, {name:base + "-metingen.csv", data:hbCsv()});
