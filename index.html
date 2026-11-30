@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ubrands Analyses</title>
+<meta name="description" content="Ubrands LEAN-analyses: spaghetti-analyse met ritlog, plattegrond en uitkomsten.">
+<meta name="theme-color" content="#1B0E42">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ubrands">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fustat:wght@400;500;700&display=swap">
+<style>
+/* Layout: donkere kopbalk met kruimelpad, daaronder crème werkvlak met witte kaarten (Ubrands-rapportstijl). Eén licht thema, bewust. */
+:root{
+  --dark:#1B0E42; --cream:#FFF5E6; --coral:#FF574E; --coral-d:#E64E46; --orange:#FFAB54;
+  --text:#5F567B; --white:#FFFFFF; --cream-l:#FFFBF5; --cream-m:#FFF8EE; --sand:#E6DDCF; --mute:#A49FB3; --mute-l:#C6C3D0;
+  --ok:#2F7D4F;
+  --s-mens:#FF574E; --s-grondstof:#1B0E42; --s-materieel:#F08C1E; --s-verpakking:#2F6FC4; --s-afval:#4F8A5B;
+  --f:"Fustat",Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{background:var(--cream);color:var(--text)}
+body{margin:0;-webkit-tap-highlight-color:transparent;font-family:var(--f);font-size:15px;line-height:1.45;padding-bottom:40px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--dark)}
+h1,h2,h3{color:var(--dark);margin:0;font-weight:700;text-wrap:balance}
+h1{font-size:26px;line-height:1.15}
+h2{font-size:19px}
+h3{font-size:15px}
+.sub{color:var(--coral);font-weight:700;font-size:15px}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* kopbalk */
+.top{background:var(--dark);color:var(--cream);position:sticky;top:env(safe-area-inset-top,0px);z-index:9}
+.top .wrap{display:flex;align-items:center;gap:14px;min-height:56px;padding-block:6px}
+.mark{display:flex;align-items:center;gap:8px;color:var(--cream);text-decoration:none;font-weight:700;font-size:17px;white-space:nowrap}
+.mark i{width:28px;height:28px;border-radius:50%;background:var(--coral);display:grid;place-items:center;font-style:normal;color:var(--white);font-size:16px}
+.crumbs{display:flex;gap:6px;align-items:center;min-width:0;overflow:hidden;font-size:14px}
+.crumbs a{color:var(--mute-l);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs a:hover{color:var(--cream)}
+.crumbs span{color:var(--mute)}
+.crumbs b{color:var(--cream);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.savest{margin-left:auto;font-size:12px;color:var(--mute-l);white-space:nowrap}
+
+main{padding-top:20px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--white);border-radius:14px;padding:16px;border:1px solid var(--sand);min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.stack{display:flex;flex-direction:column;gap:10px}
+.muted{color:var(--mute);font-size:13px}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}
+
+button,select,input,textarea{font:inherit;color:var(--dark)}
+button{border:1px solid var(--sand);background:var(--white);border-radius:999px;padding:8px 15px;cursor:pointer;white-space:nowrap;font-weight:500;min-height:38px}
+button:hover{border-color:var(--mute)}
+button.pri{background:var(--coral);border-color:var(--coral);color:var(--white);font-weight:700}
+button.pri:hover{background:var(--coral-d)}
+button.dark{background:var(--dark);border-color:var(--dark);color:var(--cream)}
+button.ghost{background:none;border-color:transparent;color:var(--text)}
+button.danger{color:var(--coral-d)}
+button.on{background:var(--dark);border-color:var(--dark);color:var(--cream)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+select,input,textarea{background:var(--cream-l);border:1px solid var(--sand);border-radius:10px;padding:8px 10px;min-width:0;min-height:40px;width:100%}
+textarea{resize:vertical;min-height:64px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text);font-weight:500;min-width:0}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--dark);min-height:40px}
+.check input{width:20px;height:20px;min-height:0}
+
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap;color:var(--white);background:var(--dark)}
+.pill.o{background:var(--orange);color:var(--dark)}
+.pill.c{background:var(--coral)}
+.pill.soft{background:var(--cream-m);color:var(--text);border:1px solid var(--sand);font-weight:500}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.nr{width:30px;height:30px;border-radius:50%;background:var(--dark);color:var(--white);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* projecten */
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px}
+.pcard{background:var(--white);border:1px solid var(--sand);border-radius:14px;padding:16px;text-align:left;display:flex;flex-direction:column;gap:6px;white-space:normal;cursor:pointer;color:var(--text);font-weight:400;min-height:0}
+.pcard:hover{border-color:var(--coral)}
+.pcard .k{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--orange)}
+.pcard h3{font-size:18px}
+.atype{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
+.tbtn{border-radius:14px;padding:14px;text-align:left;white-space:normal;display:flex;flex-direction:column;gap:4px;min-height:0;align-items:flex-start}
+.tbtn b{color:var(--dark);font-size:16px}
+
+/* tabs */
+.tabs{display:flex;gap:4px;overflow-x:auto;background:var(--white);border:1px solid var(--sand);border-radius:999px;padding:4px;width:max-content;max-width:100%}
+.tabs button{border:0;min-height:36px;padding:6px 16px}
+.tabs button[aria-selected="true"]{background:var(--dark);color:var(--cream)}
+
+/* ritlog */
+.rit{border:1px solid var(--sand);border-radius:12px;background:var(--white);overflow:hidden}
+.rit.open{border-color:var(--dark)}
+.rit-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px}
+.rit-h .main{min-width:0;cursor:pointer}
+.rit-h .main b{color:var(--dark);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rit-h .main small{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.counter{display:flex;align-items:center;gap:4px}
+.counter .n{min-width:36px;text-align:center;font-weight:700;color:var(--dark);font-size:18px}
+.counter button{min-width:40px;padding:6px 0}
+.counter .plus{background:var(--orange);border-color:var(--orange);color:var(--dark);font-weight:700;min-width:52px;font-size:16px}
+.rit-b{border-top:1px solid var(--sand);padding:12px;display:flex;flex-direction:column;gap:12px;background:var(--cream-l)}
+.dist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px}
+.dist div{background:var(--white);border:1px solid var(--sand);border-radius:10px;padding:8px 10px}
+.dist small{display:block;color:var(--mute);font-size:12px}
+.dist b{color:var(--dark);font-size:17px}
+.stops{display:flex;flex-direction:column;gap:6px}
+.stop{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:6px;align-items:center}
+@media (max-width:520px){.stop{grid-template-columns:1fr auto}.stop input{grid-column:1/-1;order:3}}
+
+/* plattegrond */
+.mapcard{padding:0;overflow:hidden}
+.maphead{padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--sand)}
+.tools{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--sand);background:var(--cream-l);scrollbar-width:thin}
+.tools button{min-height:36px;padding:6px 12px}
+.hint{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--sand);display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:52px;color:var(--dark)}
+.hint select{width:auto;max-width:100%}
+.mapwrap{overflow:auto;max-height:70vh;background:var(--cream-m);touch-action:pan-x pan-y}
+.mapwrap.draw{touch-action:none}
+.mapwrap svg{display:block;user-select:none;-webkit-user-select:none}
+.mapwrap.draw svg{cursor:crosshair}
+.upbtn{display:inline-flex;align-items:center;border-radius:999px;padding:8px 15px;min-height:38px;background:var(--coral);color:var(--white);font-weight:700;cursor:pointer;white-space:nowrap}
+.upbtn:hover{background:var(--coral-d)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+.vh:focus-visible + *,#upl:focus-visible{outline:3px solid var(--orange)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 12px;font-size:13px;border-top:1px solid var(--sand)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.selbox{padding:12px;border-top:1px solid var(--sand);background:var(--cream-l)}
+
+/* uitkomsten */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}
+.kpi{background:var(--white);border:1px solid var(--sand);border-radius:14px;padding:14px}
+.kpi b{display:block;color:var(--dark);font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi.c b{color:var(--coral-d)}
+.kpi small{color:var(--text);font-size:13px}
+.tscroll{overflow-x:auto}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+th{background:var(--dark);color:var(--cream);font-weight:700;font-size:12px;text-align:left;padding:8px 10px;white-space:nowrap}
+th:first-child{border-radius:10px 0 0 10px} th:last-child{border-radius:0 10px 10px 0}
+td{padding:8px 10px;border-bottom:1px solid var(--sand);vertical-align:top;color:var(--dark)}
+tr:nth-child(even) td{background:var(--cream-l)}
+td.r,th.r{text-align:right}
+tfoot td{font-weight:700;border-bottom:0}
+.bar{height:8px;border-radius:4px;background:var(--sand);overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%}
+.mdbox{width:100%;min-height:340px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:var(--cream-l)}
+.notice{background:var(--white);border:1px solid var(--orange);border-left:6px solid var(--orange);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--dark)}
+.empty{border:2px dashed var(--sand);border-radius:14px;padding:22px;text-align:center;color:var(--text)}
+.confirm{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--dark);color:var(--cream);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
+@media (max-width:600px){h1{font-size:22px}.crumbs a.hide-s{display:none}.savest{display:none}}
+@media (prefers-reduced-motion:no-preference){.pcard,.rit{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <a class="mark" href="#projecten" aria-label="Alle projecten"><i>U</i><span>Brands</span></a>
+  <nav class="crumbs" id="crumbs" aria-label="Kruimelpad"></nav>
+  <span class="savest" id="savest"></span>
+</div></div>
+<main class="wrap" id="app"><div class="empty">Projecten laden…</div></main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+"use strict";
+/* ================= basis ================= */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Math.random().toString(36).slice(2,8) + Date.now().toString(36).slice(-4);
+const fmt = (n, d=0) => Number.isFinite(n) ? n.toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d}) : "–";
+const today = () => new Date().toISOString().slice(0,10);
+const app = $("#app");
+function toast(t){ const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 2800); }
+
+const STROMEN = [
+  ["mens","Mens","var(--s-mens)","#FF574E"],
+  ["grondstof","Grondstof","var(--s-grondstof)","#1B0E42"],
+  ["materieel","Materieel","var(--s-materieel)","#F08C1E"],
+  ["verpakking","Verpakking","var(--s-verpakking)","#2F6FC4"],
+  ["afval","Afval","var(--s-afval)","#4F8A5B"]];
+const SNAME = k => (STROMEN.find(s => s[0]===k)||[k,k])[1];
+const SCOL = k => (STROMEN.find(s => s[0]===k)||[0,0,0,"#5F567B"])[3];
+const HULP = ["Lopend","Heftruck","Reachtruck","Palletwagen","Elektrische pompwagen","Kar / rolcontainer","Hand (dragen)"];
+const STOPREDEN = ["Wachten","Zoeken","Overleg","Storing","Pakken / wegzetten","Omweg / blokkade","Overig"];
+const KRUIS = [["mens-heftruck","Mens × heftruck"],["schoon-vuil","Schoon × vuil"],["overig","Overig"]];
+const KNAME = k => (KRUIS.find(x => x[0]===k)||[k,k])[1];
+const TYPES = [
+  ["spaghetti","Spaghetti-analyse","Stromen, ritten en loopafstanden op de plattegrond.",true],
+  ["5s","5S","Komt later.",false],["a3","A3","Komt later.",false],["heartbeat","Heartbeat","Komt later.",false]];
+
+/* ================= opslag ================= */
+// Alles staat op dit apparaat (IndexedDB). Back-up via exportbestand. Later uit te breiden met cloudopslag.
+let local = true, persisted = false;
+const DBNAME = "ubrands-analyses", STORES = ["projecten","analyses","plattegronden"];
+function lsAll(){ return {projecten:{}, analyses:{}, plattegronden:{}}; }
+let idb = null;
+function openDb(){
+  return new Promise((ok, no) => {
+    const r = indexedDB.open(DBNAME, 1);
+    r.onupgradeneeded = () => { const d = r.result;
+      for (const s of STORES) if (!d.objectStoreNames.contains(s)){ const os = d.createObjectStore(s, {keyPath:"id"}); if (s !== "projecten") os.createIndex("by", s === "analyses" ? "projectId" : "analysisId"); } };
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); toast("De app is bijgewerkt. Ververs de pagina."); }; ok(d); };
+    r.onerror = () => no(r.error); r.onblocked = () => no(new Error("database geblokkeerd"));
+  });
+}
+function tx(c, mode, fn){
+  return new Promise((ok, no) => {
+    const t = idb.transaction(c, mode), os = t.objectStore(c); let out;
+    const req = fn(os); if (req) req.onsuccess = () => { out = req.result; };
+    t.oncomplete = () => ok(out); t.onerror = () => no(t.error); t.onabort = () => no(t.error || new Error("afgebroken"));
+  });
+}
+const store = {
+  async list(c, field, val){ const all = await tx(c, "readonly", os => os.getAll()); return (all||[]).filter(d => !field || d[field] === val); },
+  async get(c, id){ return (await tx(c, "readonly", os => os.get(id))) || null; },
+  async put(c, d){ const data = JSON.parse(JSON.stringify(d)); data.updatedAt = Date.now(); d.updatedAt = data.updatedAt; await tx(c, "readwrite", os => os.put(data)); },
+  async del(c, id){ await tx(c, "readwrite", os => os.delete(id)); }
+};
+/* uitgestelde opslag per document */
+const pending = new Map(); let saveT = null;
+function savest(t){ $("#savest").textContent = t; }
+function queue(c, d){ pending.set(c + ":" + d.id, [c, d]); savest("wijzigingen…"); clearTimeout(saveT); saveT = setTimeout(flush, 700); }
+let flushing = false;
+async function flush(){
+  if (flushing){ clearTimeout(saveT); saveT = setTimeout(flush, 400); return; }
+  flushing = true;
+  const items = [...pending.values()]; pending.clear();
+  try{ for (const [c,d] of items) await store.put(c, d); savest("opgeslagen op dit apparaat"); }
+  catch(e){ for (const [c,d] of items) pending.set(c + ":" + d.id, [c,d]); savest("opslaan mislukt, opnieuw…"); saveT = setTimeout(flush, 3000); }
+  flushing = false;
+}
+window.addEventListener("pagehide", () => { if (pending.size) flush(); });
+
+/* ================= model ================= */
+function newPlan(){ return { img:null, w:1200, h:800, ppm:20, zones:[], s5:[], kruis:[] }; }
+function newAnalysis(projectId){
+  return { id:uid(), projectId, type:"spaghetti", naam:"Spaghetti-analyse", datum:today(), observator:"", notities:"",
+    plans:{ huidig:newPlan(), nieuw:newPlan() }, ritten:[], createdAt:Date.now() };
+}
+function newRit(A){
+  const nr = 1 + A.ritten.reduce((m,r) => Math.max(m, r.nr||0), 0);
+  return { id:uid(), nr, naam:"", stroom:"mens", van:"", naar:"", hulpmiddel:"Lopend", aantal:1, heenTerug:false,
+    tijdSec:null, afstandZelf:null, route:{huidig:[], nieuw:[]}, stops:[], opmerking:"" };
+}
+const d2 = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+const lenPx = p => { let s=0; for (let i=1;i<p.length;i++) s += d2(p[i-1],p[i]); return s; };
+function routeM(A, r, plan){ const P = A.plans[plan], pts = r.route?.[plan] || []; return (P.ppm && pts.length > 1) ? lenPx(pts) / P.ppm : null; }
+function ritCalc(A, r){
+  const app = routeM(A, r, "huidig"), nieuw = routeM(A, r, "nieuw");
+  const zelf = +r.afstandZelf > 0 ? +r.afstandZelf : null;
+  const enkel = zelf ?? app;
+  const f = r.heenTerug ? 2 : 1, n = +r.aantal || 0;
+  return { app, nieuw, zelf, enkel, bron: zelf != null ? "zelf" : (app != null ? "app" : null),
+    perRit: enkel != null ? enkel*f : null, totaal: enkel != null ? enkel*f*n : 0,
+    nieuwTotaal: nieuw != null ? nieuw*f*n : null, tijdTotaal: (+r.tijdSec||0)*n, n };
+}
+/* segment-kruisingen tussen routes */
+function segX(p1,p2,p3,p4){
+  const d = (p2[0]-p1[0])*(p4[1]-p3[1]) - (p2[1]-p1[1])*(p4[0]-p3[0]); if (Math.abs(d) < 1e-9) return null;
+  const t = ((p3[0]-p1[0])*(p4[1]-p3[1]) - (p3[1]-p1[1])*(p4[0]-p3[0])) / d;
+  const u = ((p3[0]-p1[0])*(p2[1]-p1[1]) - (p3[1]-p1[1])*(p2[0]-p1[0])) / d;
+  return (t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999) ? [p1[0]+t*(p2[0]-p1[0]), p1[1]+t*(p2[1]-p1[1])] : null;
+}
+function autoKruis(A, plan){
+  const rs = A.ritten.filter(r => (r.route?.[plan]||[]).length > 1), out = [];
+  for (let i=0;i<rs.length;i++) for (let j=i+1;j<rs.length;j++){
+    const a = rs[i].route[plan], b = rs[j].route[plan];
+    for (let x=1;x<a.length;x++) for (let y=1;y<b.length;y++){
+      const p = segX(a[x-1],a[x],b[y-1],b[y]); if (p) out.push({a:rs[i], b:rs[j], p});
+    }
+  }
+  return out;
+}
+function rdp(pts, eps){
+  if (pts.length < 3) return pts;
+  let dmax = 0, idx = 0; const [a,b] = [pts[0], pts.at(-1)];
+  for (let i=1;i<pts.length-1;i++){
+    const p = pts[i]; const L = d2(a,b) || 1e-9;
+    const dist = Math.abs((b[1]-a[1])*p[0] - (b[0]-a[0])*p[1] + b[0]*a[1] - b[1]*a[0]) / L;
+    if (dist > dmax){ dmax = dist; idx = i; }
+  }
+  if (dmax > eps) return rdp(pts.slice(0, idx+1), eps).slice(0,-1).concat(rdp(pts.slice(idx), eps));
+  return [a,b];
+}
+
+/* ================= navigatie ================= */
+let projects = [], P = null, analyses = [], A = null;
+let view = "projecten", tab = "ritlog", plan = "huidig";
+function go(h){ if (location.hash === "#" + h) route(); else location.hash = h; }
+window.addEventListener("hashchange", route);
+let readyResolve; const ready = new Promise(r => readyResolve = r);
+async function route(){
+  await ready;
+  const h = location.hash.slice(1) || "projecten";
+  if (pending.size) await flush();
+  try{
+    if (h.startsWith("p-")){ await openProject(h.slice(2)); }
+    else if (h.startsWith("a-")){ await openAnalysis(h.slice(2)); }
+    else { view = "projecten"; await loadProjects(); render(); }
+  }catch(e){ console.error(e); showLoadError(e); }
+  window.scrollTo(0,0);
+}
+function showLoadError(e){
+  const why = e?.code === "timeout" ? "De verbinding reageert niet." : e?.code ? "Foutcode: " + e.code + "." : (e?.message ? "Fout: " + e.message + "." : "");
+  app.innerHTML = `<div class="notice stack"><b>Laden lukte niet.</b><span>${esc(why)} Controleer je internetverbinding en probeer het opnieuw. Je gegevens zijn niet weg.</span><div class="row"><button class="pri" id="again">Opnieuw proberen</button><a href="#projecten" style="color:var(--dark)">Naar projecten</a></div></div>`;
+  $("#again").onclick = () => { app.innerHTML = `<div class="empty">Laden…</div>`; route(); };
+}
+async function loadProjects(){ projects = await store.list("projecten"); projects.sort((a,b) => (b.updatedAt||0)-(a.updatedAt||0)); }
+async function openProject(id){
+  P = projects.find(p => p.id === id) || await store.get("projecten", id);
+  if (!P){ go("projecten"); return; }
+  analyses = await store.list("analyses", "projectId", id); analyses.sort((a,b) => (a.createdAt||0)-(b.createdAt||0));
+  view = "project"; render();
+}
+async function openAnalysis(id){
+  if (!A || A.id !== id){
+    A = await store.get("analyses", id); if (!A){ go("projecten"); return; }
+    A.plans ||= {huidig:newPlan(), nieuw:newPlan()};
+    for (const k of ["huidig","nieuw"]){ A.plans[k] = Object.assign(newPlan(), A.plans[k]); }
+    A.ritten ||= [];
+    openRit = null; sel = null; mode = "pan"; activeRit = A.ritten[0]?.id || null;
+    for (const k of ["huidig","nieuw"]){ const ref = A.plans[k].img?.ref; if (ref && !IMG[ref]){ try{ const d = await store.get("plattegronden", ref); if (d) IMG[ref] = d.data; }catch(e){} } }
+  }
+  if (!P || P.id !== A.projectId) P = await store.get("projecten", A.projectId) || {id:A.projectId, naam:"Project", klant:"", locatie:""};
+  view = "analyse"; render();
+}
+function touchA(){ queue("analyses", A); }
+function touchP(){ queue("projecten", P); }
+
+function crumbs(){
+  const c = $("#crumbs"); let s = "";
+  if (view !== "projecten") s += `<a href="#projecten" class="hide-s">Projecten</a><span>›</span>`;
+  if (view === "project") s += `<b>${esc(P.naam || "Project")}</b>`;
+  if (view === "analyse") s += `<a href="#p-${P.id}">${esc(P.naam || "Project")}</a><span>›</span><b>${esc(A.naam)}</b>`;
+  c.innerHTML = s;
+}
+function render(){
+  crumbs();
+  if (view === "projecten") renderProjects();
+  else if (view === "project") renderProject();
+  else renderAnalysis();
+}
+
+/* ================= projecten ================= */
+function renderProjects(){
+  let s = `<div class="row between"><div><h1>Projecten</h1><div class="sub">Kies een project of begin een nieuw project.</div></div>
+    <div class="row"><button class="pri" id="newP">Nieuw project</button>
+    <label class="upbtn" for="impP" style="background:var(--white);color:var(--dark);border:1px solid var(--sand);font-weight:500">Back-up terugzetten</label><input type="file" id="impP" accept=".json,application/json" class="vh"></div></div>`;
+  if (!persisted) s += `<div class="notice">Je werk staat op dit apparaat. Maak na elke meting een back-up via de projectpagina, dan ben je niets kwijt als de browser opruimt.</div>`;
+  const localN = local ? 0 : Object.keys(lsAll().projecten).length;
+  if (localN) s += `<div class="notice row between"><span>Er ${localN===1?"staat 1 project":"staan "+localN+" projecten"} alleen in deze browser, van een eerdere keer zonder verbinding.</span><button class="pri" id="migr">Naar de cloud zetten</button></div>`;
+  if (!projects.length) s += `<div class="empty"><h2>Nog geen projecten</h2><p>Een project hoort bij een klant en locatie. Daarin maak je één of meer analyses.</p><button class="pri" id="newP2">Eerste project maken</button></div>`;
+  else s += `<div class="plist">` + projects.map(p => `<button class="pcard" data-p="${p.id}"><span class="k">${esc(p.klant||"Klant onbekend")}${p.locatie?` · ${esc(p.locatie)}`:""}</span><h3>${esc(p.naam||"Naamloos project")}</h3><span class="muted">${p.datum?esc(p.datum):""}</span></button>`).join("") + `</div>`;
+  app.innerHTML = s;
+  const mk = async () => { const p = {id:uid(), klant:"", locatie:"", naam:"Nieuw project", datum:today(), contact:"", notities:"", createdAt:Date.now()}; await store.put("projecten", p); projects.unshift(p); go("p-" + p.id); };
+  $("#newP").onclick = mk; if ($("#newP2")) $("#newP2").onclick = mk;
+  $$("[data-p]").forEach(b => b.onclick = () => go("p-" + b.dataset.p));
+  $("#impP").onchange = e => importBackup(e.target.files[0]);
+  if ($("#migr")) $("#migr").onclick = async () => {
+    const L = lsAll(); $("#migr").disabled = true;
+    try{
+      for (const c of ["plattegronden","analyses","projecten"]) for (let d of Object.values(L[c])){
+        if (c === "plattegronden" && d.data && d.data.length > 240000){
+          const im = await new Promise((ok,no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = d.data; });
+          const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext("2d").drawImage(im,0,0);
+          const fit = fitDataUrl(cv, 240000);
+          const a = L.analyses[d.analysisId]; if (a){ const PLx = a.plans[d.plan], fx = fit.w/PLx.w, fy = fit.h/PLx.h, S = q => [q[0]*fx, q[1]*fy];
+            for (const r of a.ritten||[]) if (r.route?.[d.plan]) r.route[d.plan] = r.route[d.plan].map(S);
+            for (const z of PLx.zones){ z.x*=fx; z.y*=fy; z.w*=fx; z.h*=fy; } for (const m of PLx.s5.concat(PLx.kruis)){ m.x*=fx; m.y*=fy; }
+            if (PLx.ppm) PLx.ppm *= fx; PLx.w = fit.w; PLx.h = fit.h; }
+          d = Object.assign({}, d, {data:fit.data});
+        }
+        await store.put(c, d); }
+      L.projecten = {}; L.analyses = {}; L.plattegronden = {}; lsFlush(); toast("Projecten staan nu in de cloud."); await loadProjects(); render();
+    }catch(e){ $("#migr").disabled = false; toast("Overzetten lukte niet. Probeer het opnieuw."); }
+  };
+}
+
+/* ================= project ================= */
+function renderProject(){
+  let s = `<div><h1>${esc(P.naam||"Project")}</h1><div class="sub">${esc([P.klant,P.locatie].filter(Boolean).join(" · ") || "Vul klant en locatie in")}</div></div>
+  <section class="card stack"><h2>Projectgegevens</h2><div class="fields">
+    <label class="f">Klant<input id="p_klant" value="${esc(P.klant)}" placeholder="bv. Ried"></label>
+    <label class="f">Locatie<input id="p_locatie" value="${esc(P.locatie)}" placeholder="bv. productiehal"></label>
+    <label class="f">Projectnaam<input id="p_naam" value="${esc(P.naam)}"></label>
+    <label class="f">Startdatum<input id="p_datum" type="date" value="${esc(P.datum)}"></label>
+    <label class="f">Contactpersoon<input id="p_contact" value="${esc(P.contact)}"></label>
+  </div><label class="f">Notities<textarea id="p_notities" rows="2">${esc(P.notities)}</textarea></label></section>
+  <section class="stack"><h2>Analyses</h2>`;
+  if (!analyses.length) s += `<p class="muted">Nog geen analyses in dit project. Kies hieronder wat je gaat doen.</p>`;
+  else s += `<div class="plist">` + analyses.map(a => {
+      const tot = a.ritten?.reduce((x,r) => x + (+r.aantal||0), 0) || 0;
+      return `<button class="pcard" data-a="${a.id}"><span class="k">${esc(TYPES.find(t=>t[0]===a.type)?.[1]||a.type)}</span><h3>${esc(a.naam)}</h3><span class="muted">${esc(a.datum||"")} · ${a.ritten?.length||0} rittypes · ${tot} ritten</span></button>`; }).join("") + `</div>`;
+  s += `<h3 style="margin-top:6px">Nieuwe analyse</h3><div class="atype">` + TYPES.map(t => `<button class="tbtn" data-t="${t[0]}" ${t[3]?"":"disabled"}><b>${t[1]}</b><span class="muted">${t[2]}</span></button>`).join("") + `</div></section>
+  <section class="card row between"><span class="muted">Back-up van dit project met alle analyses, als bestand.</span>
+    <div class="row"><button id="bkP">Back-up maken</button><span class="confirm" id="delPw"><button class="danger" id="delP">Project verwijderen</button></span></div></section>`;
+  app.innerHTML = s;
+  for (const k of ["klant","locatie","naam","datum","contact","notities"]) $("#p_"+k).oninput = e => { P[k] = e.target.value; touchP(); if (k==="naam") crumbs(); };
+  $$("[data-a]").forEach(b => b.onclick = () => go("a-" + b.dataset.a));
+  $$("[data-t]").forEach(b => b.onclick = async () => { const a = newAnalysis(P.id); await store.put("analyses", a); go("a-" + a.id); });
+  $("#bkP").onclick = async () => { await flush(); const full = await Promise.all(analyses.map(a => store.get("analyses", a.id)));
+    const plats = []; for (const a of full) for (const k of ["huidig","nieuw"]){ const ref = a?.plans?.[k]?.img?.ref; if (ref){ const d = await store.get("plattegronden", ref).catch(() => null); if (d) plats.push(d); } }
+    saveFile(slug(P.naam) + "-backup.json", JSON.stringify({app:"ubrands-analyses", versie:3, project:P, analyses:full, plattegronden:plats}, null, 2)); };
+  $("#delP").onclick = () => confirmIn($("#delPw"), "Project en alle analyses wissen?", async () => {
+    for (const a of analyses) await store.del("analyses", a.id); await store.del("projecten", P.id);
+    projects = projects.filter(p => p.id !== P.id); go("projecten"); });
+}
+function confirmIn(wrap, label, fn){
+  const orig = wrap.innerHTML; wrap.innerHTML = `<span style="color:var(--dark);font-weight:500">${esc(label)}</span>`;
+  const y = document.createElement("button"); y.className = "pri"; y.textContent = "Ja, wissen";
+  const n = document.createElement("button"); n.textContent = "Annuleren";
+  y.onclick = fn; n.onclick = () => { wrap.innerHTML = orig; render(); };
+  wrap.append(y, n);
+}
+
+/* ================= analyse ================= */
+let openRit = null, sel = null, mode = "pan", activeRit = null, zoom = 1;
+function renderAnalysis(){
+  let s = `<div class="row between" style="align-items:flex-end"><div><h1>${esc(A.naam)}</h1><div class="sub">${esc([P.klant,P.locatie,P.naam].filter(Boolean).join(" · "))}</div></div>
+    <div class="tabs" role="tablist">${[["ritlog","Ritlog"],["kaart","Plattegrond"],["uitkomst","Uitkomsten"],["export","Export"]].map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("")}</div></div>
+    <div id="tabbody"></div>`;
+  app.innerHTML = s;
+  $$("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; renderAnalysis(); });
+  const body = $("#tabbody");
+  if (tab === "ritlog") renderRitlog(body);
+  else if (tab === "kaart") renderKaart(body);
+  else if (tab === "uitkomst") renderUitkomst(body);
+  else renderExport(body);
+}
+
+/* ---------- ritlog ---------- */
+function renderRitlog(body){
+  let s = `<div class="stack">
+  <details class="card" ${A.ritten.length?"":"open"}><summary style="cursor:pointer;color:var(--dark);font-weight:700">Gegevens meting</summary>
+    <div class="fields" style="margin-top:10px">
+      <label class="f">Naam analyse<input id="a_naam" value="${esc(A.naam)}"></label>
+      <label class="f">Datum meting<input id="a_datum" type="date" value="${esc(A.datum)}"></label>
+      <label class="f">Observator<input id="a_observator" value="${esc(A.observator)}"></label>
+    </div>
+    <label class="f" style="margin-top:10px">Notities (product, batch, bijzonderheden)<textarea id="a_notities" rows="2">${esc(A.notities)}</textarea></label>
+  </details>
+  <div class="row between"><div><h2>Ritlog</h2><span class="muted">Eén regel per rittype. Komt dezelfde rit terug, tik dan op +1.</span></div><button class="pri" id="newRit">Nieuw rittype</button></div>`;
+  if (!A.ritten.length) s += `<div class="empty"><h3>Nog geen ritten</h3><p>Maak een rittype aan voor elke route die je ziet, bijvoorbeeld “Grondstof van magazijn naar menger”.</p></div>`;
+  s += `<div class="stack" id="ritlist">` + A.ritten.map(ritHtml).join("") + `</div></div>`;
+  body.innerHTML = s;
+  for (const k of ["naam","datum","observator","notities"]) $("#a_"+k).oninput = e => { A[k] = e.target.value; touchA(); if (k==="naam"){ crumbs(); $("h1").textContent = A.naam; } };
+  $("#newRit").onclick = () => { const r = newRit(A); A.ritten.push(r); openRit = r.id; activeRit = r.id; touchA(); renderRitlog(body); setTimeout(() => { const i = $(`[data-rid="${r.id}"] [data-k="naam"]`); i && (i.focus(), i.scrollIntoView({block:"center"})); }, 30); };
+  bindRitlog(body);
+}
+function ritHtml(r){
+  const c = ritCalc(A, r), open = openRit === r.id;
+  const sub = [r.van && r.naar ? `${r.van} → ${r.naar}` : (r.van||r.naar), r.hulpmiddel, r.heenTerug ? "heen en terug" : null, c.perRit!=null ? `${fmt(c.perRit,0)} m per rit` : null].filter(Boolean).join(" · ");
+  let s = `<div class="rit ${open?"open":""}" data-rid="${r.id}">
+    <div class="rit-h"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span>
+      <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(r.naam || "Nieuw rittype")} <span class="pill soft">${SNAME(r.stroom)}</span></b><small>${esc(sub || "Tik om in te vullen")}</small></div>
+      <div class="counter"><button data-act="min" aria-label="Eén rit minder">−</button><span class="n num">${+r.aantal||0}</span><button class="plus" data-act="plus" aria-label="Eén rit erbij">+1</button></div></div>`;
+  if (open){
+    s += `<div class="rit-b">
+      <div class="fields">
+        <label class="f">Naam rittype<input data-k="naam" value="${esc(r.naam)}" placeholder="bv. Grondstof naar menger"></label>
+        <label class="f">Stroom<select data-k="stroom">${STROMEN.map(x => `<option value="${x[0]}" ${x[0]===r.stroom?"selected":""}>${x[1]}</option>`).join("")}</select></label>
+        <label class="f">Van<input data-k="van" value="${esc(r.van)}" placeholder="bv. Magazijn"></label>
+        <label class="f">Naar<input data-k="naar" value="${esc(r.naar)}" placeholder="bv. Menger"></label>
+        <label class="f">Hulpmiddel<input data-k="hulpmiddel" list="hulp" value="${esc(r.hulpmiddel)}"></label>
+        <label class="f">Aantal keer<input data-k="aantal" type="number" inputmode="numeric" min="0" value="${esc(r.aantal)}"></label>
+        <label class="f">Tijd per rit (sec)<input data-k="tijdSec" type="number" inputmode="numeric" min="0" value="${esc(r.tijdSec??"")}" placeholder="bv. 90"></label>
+        <label class="f">Afstand enkele reis, zelf (m)<input data-k="afstandZelf" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(r.afstandZelf??"")}" placeholder="geschat"></label>
+      </div>
+      <label class="check"><input type="checkbox" data-k="heenTerug" ${r.heenTerug?"checked":""}> Heen en terug (afstand telt dubbel)</label>
+      <div class="dist">
+        <div><small>Zelf ingevuld</small><b class="num">${c.zelf!=null?fmt(c.zelf,1)+" m":"–"}</b></div>
+        <div><small>App, uit route huidig</small><b class="num">${c.app!=null?fmt(c.app,1)+" m":"geen route"}</b></div>
+        <div><small>Nieuwe situatie</small><b class="num">${c.nieuw!=null?fmt(c.nieuw,1)+" m":"geen route"}</b></div>
+        <div><small>Totaal deze meting</small><b class="num">${fmt(c.totaal,0)} m</b></div>
+      </div>
+      <div class="row"><button data-act="drawH">Route tekenen (huidig)</button><button data-act="drawN">Route tekenen (nieuw)</button></div>
+      <div class="stack" style="gap:6px"><div class="row between"><h3>Stops onderweg</h3><button data-act="addstop">Stop toevoegen</button></div>
+        <div class="stops">${(r.stops||[]).map(st => `<div class="stop" data-sid="${st.id}"><select data-s="reden">${STOPREDEN.map(x => `<option ${x===st.reden?"selected":""}>${x}</option>`).join("")}</select><input data-s="notitie" value="${esc(st.notitie)}" placeholder="toelichting"><button class="ghost danger" data-act="delstop" aria-label="Stop wissen">✕</button></div>`).join("") || `<span class="muted">Geen stops genoteerd.</span>`}</div></div>
+      <label class="f">Opmerking<textarea data-k="opmerking" rows="2">${esc(r.opmerking)}</textarea></label>
+      <div class="row between"><button data-act="toggle" class="dark">Klaar</button><span class="confirm"><button class="danger ghost" data-act="delrit">Rittype wissen</button></span></div>
+    </div>`;
+  }
+  return s + `</div>`;
+}
+function bindRitlog(body){
+  if (!$("#hulp")) { const dl = document.createElement("datalist"); dl.id = "hulp"; dl.innerHTML = HULP.map(h => `<option value="${esc(h)}">`).join(""); document.body.append(dl); }
+  const list = $("#ritlist");
+  const R = el => A.ritten.find(r => r.id === el.closest("[data-rid]")?.dataset.rid);
+  const redraw = r => { const el = $(`[data-rid="${r.id}"]`, list); const fresh = document.createElement("div"); fresh.innerHTML = ritHtml(r); el.replaceWith(fresh.firstElementChild); };
+  list.oninput = e => {
+    const el = e.target, r = R(el); if (!r) return;
+    if (el.dataset.k){
+      const k = el.dataset.k;
+      if (k === "heenTerug") r[k] = el.checked;
+      else if (["aantal","tijdSec","afstandZelf"].includes(k)) r[k] = el.value === "" ? null : Math.max(0, parseFloat(el.value.replace(",", "."))||0);
+      else r[k] = el.value;
+      touchA();
+      if (["stroom","heenTerug"].includes(k)) redraw(r);
+      else { // kop en afstanden bijwerken zonder focus te verliezen
+        const c = ritCalc(A, r), box = $(`[data-rid="${r.id}"]`, list);
+        $(".counter .n", box).textContent = +r.aantal||0;
+        const b = $$(".dist b", box); b[3].textContent = fmt(c.totaal,0) + " m"; b[0].textContent = c.zelf!=null ? fmt(c.zelf,1)+" m" : "–";
+        $(".main b", box).firstChild.textContent = (r.naam || "Nieuw rittype") + " ";
+      }
+    } else if (el.dataset.s){
+      const st = r.stops.find(x => x.id === el.closest("[data-sid]").dataset.sid); if (st){ st[el.dataset.s] = el.value; touchA(); }
+    }
+  };
+  list.onclick = e => {
+    const b = e.target.closest("[data-act]"); if (!b) return; const r = R(b); if (!r) return;
+    const act = b.dataset.act;
+    if (act === "toggle"){ openRit = openRit === r.id ? null : r.id; activeRit = r.id; renderRitlog(body); if (openRit) setTimeout(() => $(`[data-rid="${r.id}"]`)?.scrollIntoView({block:"nearest"}), 20); }
+    else if (act === "plus" || act === "min"){ r.aantal = Math.max(0, (+r.aantal||0) + (act==="plus"?1:-1)); touchA(); redraw(r); if (act==="plus" && navigator.vibrate) try{ navigator.vibrate(15); }catch(_){} }
+    else if (act === "addstop"){ (r.stops ||= []).push({id:uid(), reden:"Wachten", notitie:""}); touchA(); redraw(r); }
+    else if (act === "delstop"){ r.stops = r.stops.filter(x => x.id !== b.closest("[data-sid]").dataset.sid); touchA(); redraw(r); }
+    else if (act === "drawH" || act === "drawN"){ activeRit = r.id; plan = act==="drawH" ? "huidig" : "nieuw"; mode = "route"; tab = "kaart"; renderAnalysis(); }
+    else if (act === "delrit") confirmIn(b.parentElement, "Wissen?", () => { A.ritten = A.ritten.filter(x => x !== r); if (activeRit===r.id) activeRit = A.ritten[0]?.id||null; openRit = null; touchA(); renderRitlog(body); });
+  };
+  list.onkeydown = e => { if ((e.key==="Enter"||e.key===" ") && e.target.matches("[data-act=toggle][role=button]")){ e.preventDefault(); e.target.click(); } };
+}
+
+/* ---------- plattegrond ---------- */
+const HINTS = {
+  pan: "Tik op een route, zone of markering om hem te bewerken. Sleep markeringen om ze te verplaatsen.",
+  route: "Teken de route met je vinger of muis, of tik punt voor punt. Een nieuwe streep gaat verder waar de vorige stopte.",
+  zone: "Sleep een rechthoek om een zone te maken (bv. magazijn, mengruimte, schone zone).",
+  s5: "Tik op een vaste plek: een 5S-locatie, zoals een rek, gereedschapsbord of afvalbak.",
+  kruis: "Tik op een plek waar stromen elkaar kruisen.",
+  schaal: "Tik twee punten waarvan je de echte afstand kent, bijvoorbeeld een muur of een stelling.",
+  gum: "Tik op een zone, markering of route om hem te wissen."
+};
+let undo = []; let calib = [];
+function renderKaart(body){
+  const PL = A.plans[plan];
+  const rit = A.ritten.find(r => r.id === activeRit);
+  let s = `<section class="card mapcard">
+    <div class="maphead">
+      <div class="tabs" role="tablist" aria-label="Situatie">${[["huidig","Huidige situatie"],["nieuw","Nieuwe situatie"]].map(([k,l]) => `<button role="tab" data-plan="${k}" aria-selected="${plan===k}">${l}</button>`).join("")}</div>
+      <span style="flex:1"></span>
+      <label class="upbtn" for="upl">${PL.img?"Andere plattegrond":"Plattegrond uploaden"}</label><input type="file" id="upl" accept="image/*,application/pdf,.pdf" class="vh">
+      ${PL.img?`<button id="noimg" class="ghost">Raster gebruiken</button>`:""}
+    </div>
+    <div class="tools" role="toolbar" aria-label="Tekengereedschap">
+      ${[["pan","Bekijken"],["route","Route"],["zone","Zone"],["s5","5S-locatie"],["kruis","Kruising"],["schaal","Schaal"],["gum","Gum"]].map(([k,l]) => `<button data-mode="${k}" class="${mode===k?"on":""}">${l}</button>`).join("")}
+      <span style="flex:1"></span>
+      <button id="zo" aria-label="Uitzoomen">−</button><button id="zi" aria-label="Inzoomen">+</button>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="mapwrap ${mode!=="pan"?"draw":""}" id="mw"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="legend">${STROMEN.map(x => `<span><i class="dot" style="background:${x[3]}"></i>${x[1]}</span>`).join("")}
+      <span><svg width="14" height="14" aria-hidden="true"><path d="M7 1 L13 7 L7 13 L1 7 Z" fill="#FFAB54" stroke="#1B0E42"/></svg>Kruising</span>
+      <span><svg width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="#1B0E42"/></svg>5S-locatie</span>
+      <span class="muted" id="scl"></span></div>
+    <div class="selbox" id="selbox" hidden></div>
+  </section>`;
+  body.innerHTML = s;
+  $$("[data-plan]").forEach(b => b.onclick = () => { plan = b.dataset.plan; sel = null; calib = []; renderKaart(body); });
+  $$("[data-mode]").forEach(b => b.onclick = () => { mode = b.dataset.mode; calib = []; renderKaart(body); });
+  $("#zi").onclick = () => { zoom = Math.min(5, zoom*1.3); drawMap(); };
+  $("#zo").onclick = () => { zoom = Math.max(.5, zoom/1.3); drawMap(); };
+  $("#upl").onchange = e => { const f = e.target.files[0]; e.target.value = ""; uploadPlan(f, body); };
+  if ($("#noimg")) $("#noimg").onclick = () => { if (PL.img?.ref){ store.del("plattegronden", PL.img.ref).catch(() => {}); delete IMG[PL.img.ref]; } Object.assign(PL, {img:null, w:1200, h:800, ppm:20}); touchA(); renderKaart(body); toast("Raster: één hokje is 1 meter."); };
+  renderHint(body); drawMap(); renderSel(body); bindMap(body);
+}
+function renderHint(body){
+  const h = $("#hint"); const PL = A.plans[plan];
+  h.innerHTML = `<span>${HINTS[mode]}</span>`;
+  if (mode === "route"){
+    if (!A.ritten.length){ h.innerHTML = `<span>Maak eerst een rittype aan in de ritlog.</span>`; const b = document.createElement("button"); b.className="pri"; b.textContent="Naar ritlog"; b.onclick = () => { tab="ritlog"; renderAnalysis(); }; h.append(b); return; }
+    const s = document.createElement("select"); s.id = "ritsel"; s.setAttribute("aria-label","Route voor rittype");
+    s.innerHTML = A.ritten.map(r => `<option value="${r.id}" ${r.id===activeRit?"selected":""}>R${r.nr} ${esc(r.naam||"Nieuw rittype")}</option>`).join("");
+    if (!A.ritten.find(r => r.id===activeRit)) activeRit = A.ritten[0].id;
+    s.onchange = () => { activeRit = s.value; undo = []; drawMap(); renderHint(body); };
+    const r = A.ritten.find(x => x.id === activeRit), m = routeM(A, r, plan);
+    const lab = document.createElement("b"); lab.textContent = "Route voor:";
+    const len = document.createElement("span"); len.className = "pill o"; len.textContent = m!=null ? fmt(m,1) + " m" : (PL.ppm ? "nog geen route" : "schaal ontbreekt");
+    const u = document.createElement("button"); u.textContent = "Ongedaan"; u.disabled = !undo.length; u.onclick = () => { const n = undo.pop(); if (n!=null){ r.route[plan] = r.route[plan].slice(0, n); touchA(); drawMap(); renderHint(body); } };
+    const c = document.createElement("span"); c.className = "confirm";
+    const cl = document.createElement("button"); cl.className = "ghost danger"; cl.textContent = "Route wissen"; cl.onclick = () => confirmIn(c, "Route wissen?", () => { r.route[plan] = []; undo = []; touchA(); renderKaart(body); });
+    c.append(cl);
+    h.innerHTML = ""; h.append(lab, s, len, u, c);
+  }
+  if (mode === "schaal" && calib.length === 2){
+    const i = document.createElement("input"); i.type = "number"; i.inputMode = "decimal"; i.min = "0.1"; i.step = "0.1"; i.placeholder = "meter"; i.style.width = "110px"; i.id = "calM";
+    const b = document.createElement("button"); b.className = "pri"; b.textContent = "Schaal opslaan";
+    b.onclick = () => { const m = parseFloat(String(i.value).replace(",", ".")); if (!(m>0)){ i.focus(); return; } PL.ppm = d2(calib[0],calib[1]) / m; calib = []; mode = "pan"; touchA(); renderKaart(body); toast("Schaal opgeslagen. Afstanden zijn herberekend."); };
+    const t = document.createElement("span"); t.textContent = "Echte afstand tussen de punten:";
+    h.append(t, i, b); setTimeout(() => i.focus(), 30);
+  }
+}
+function K(){ const PL = A.plans[plan]; return Math.max(PL.w, PL.h) / 1200; }
+function mapSvg(PL, pl, opts={}){
+  const k = Math.max(PL.w, PL.h)/1200, W = PL.w, H = PL.h, g = PL.ppm || 20;
+  let s = `<defs><pattern id="grid" width="${g}" height="${g}" patternUnits="userSpaceOnUse"><path d="M ${g} 0 L 0 0 0 ${g}" fill="none" stroke="#E6DDCF" stroke-width="${1*k}"/></pattern>`;
+  for (const x of STROMEN) s += `<marker id="m-${x[0]}" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="2.3" markerHeight="2.3" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${x[3]}"/></marker>`;
+  s += `</defs>`;
+  if (PL.img && !opts.noImg && imgUrl(PL)) s += `<image href="${esc(imgUrl(PL))}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>`;
+  else if (!PL.img) s += `<rect width="${W}" height="${H}" fill="#FFFBF5"/><rect width="${W}" height="${H}" fill="url(#grid)"/>`;
+  for (const z of PL.zones){
+    const isSel = sel && sel.kind==="zone" && sel.id===z.id;
+    s += `<g data-hit="zone:${z.id}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="${4*k}" fill="${esc(z.kleur||"#FFAB54")}" fill-opacity=".16" stroke="${esc(z.kleur||"#FFAB54")}" stroke-width="${(isSel?4:2)*k}" stroke-dasharray="${isSel?"":`${8*k} ${5*k}`}"/>
+      <text x="${z.x + 8*k}" y="${z.y + 20*k}" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${15*k}" fill="#1B0E42">${esc(z.label)}</text></g>`;
+  }
+  const maxN = Math.max(1, ...A.ritten.map(r => +r.aantal||0));
+  for (const r of A.ritten){
+    const pts = r.route?.[pl] || []; if (pts.length < 1) continue;
+    const col = SCOL(r.stroom), act = opts.active === r.id, isSel = sel && sel.kind==="rit" && sel.id===r.id;
+    const w = (2.5 + 7 * Math.sqrt((+r.aantal||0)/maxN)) * k;
+    const P2 = pts.map(p => p.join(",")).join(" ");
+    if (act || isSel) s += `<polyline points="${P2}" fill="none" stroke="#FFAB54" stroke-opacity=".55" stroke-width="${w + 8*k}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s += `<polyline data-hit="rit:${r.id}" points="${P2}" fill="none" stroke="${col}" stroke-opacity=".9" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m-${r.stroom})" ${r.heenTerug?`marker-start="url(#m-${r.stroom})"`:""}/>`;
+    s += `<polyline data-hit="rit:${r.id}" points="${P2}" fill="none" stroke="transparent" stroke-width="${Math.max(w, 18*k)}"/>`;
+    const p0 = pts[0];
+    s += `<g data-hit="rit:${r.id}"><circle cx="${p0[0]}" cy="${p0[1]}" r="${11*k}" fill="${col}" stroke="#FFFFFF" stroke-width="${2*k}"/><text x="${p0[0]}" y="${p0[1] + 4*k}" text-anchor="middle" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${10*k}" fill="#FFFFFF">R${r.nr}</text></g>`;
+  }
+  for (const m of PL.s5){
+    const isSel = sel && sel.kind==="s5" && sel.id===m.id, fs = 12*k, tw = Math.max(26*k, m.label.length*fs*.56 + 16*k);
+    s += `<g data-hit="s5:${m.id}"><rect x="${m.x - tw/2}" y="${m.y - 12*k}" width="${tw}" height="${24*k}" rx="${6*k}" fill="#1B0E42" stroke="${isSel?"#FFAB54":"#FFFFFF"}" stroke-width="${(isSel?3:1.5)*k}"/><text x="${m.x}" y="${m.y + 4.2*k}" text-anchor="middle" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${fs}" fill="#FFF5E6">${esc(m.label)}</text></g>`;
+  }
+  PL.kruis.forEach((m,i) => {
+    const isSel = sel && sel.kind==="kruis" && sel.id===m.id, r = 13*k;
+    const fill = m.soort==="mens-heftruck" ? "#FF574E" : m.soort==="schoon-vuil" ? "#4F8A5B" : "#FFAB54";
+    s += `<g data-hit="kruis:${m.id}"><path d="M ${m.x} ${m.y-r} L ${m.x+r} ${m.y} L ${m.x} ${m.y+r} L ${m.x-r} ${m.y} Z" fill="${fill}" stroke="${isSel?"#1B0E42":"#FFFFFF"}" stroke-width="${(isSel?3:2)*k}"/><text x="${m.x}" y="${m.y+4*k}" text-anchor="middle" font-family="Fustat,Arial,sans-serif" font-weight="700" font-size="${11*k}" fill="#FFFFFF">K${i+1}</text></g>`;
+  });
+  if (opts.autoX) for (const x of autoKruis(A, pl)) s += `<circle cx="${x.p[0]}" cy="${x.p[1]}" r="${5*k}" fill="none" stroke="#1B0E42" stroke-width="${1.5*k}" stroke-dasharray="${2*k} ${2*k}"/>`;
+  if (opts.calib) opts.calib.forEach(p => s += `<circle cx="${p[0]}" cy="${p[1]}" r="${8*k}" fill="#FFAB54" stroke="#1B0E42" stroke-width="${2*k}"/>`);
+  if (opts.calib && opts.calib.length===2) s += `<line x1="${opts.calib[0][0]}" y1="${opts.calib[0][1]}" x2="${opts.calib[1][0]}" y2="${opts.calib[1][1]}" stroke="#1B0E42" stroke-width="${2.5*k}" stroke-dasharray="${8*k} ${5*k}"/>`;
+  if (opts.ghost) s += opts.ghost;
+  return s;
+}
+let ghost = "";
+function drawMap(){
+  const svg = $("#svg"); if (!svg) return; const PL = A.plans[plan], mw = $("#mw");
+  svg.setAttribute("viewBox", `0 0 ${PL.w} ${PL.h}`);
+  const base = Math.max(300, mw.clientWidth || 900);
+  svg.setAttribute("width", Math.round(base*zoom)); svg.setAttribute("height", Math.round(base*zoom*PL.h/PL.w));
+  svg.innerHTML = mapSvg(PL, plan, {active: mode==="route" ? activeRit : null, calib: mode==="schaal" ? calib : null, ghost, autoX:true});
+  $("#scl").textContent = PL.ppm ? `Schaal ${fmt(PL.ppm,1)} px per m · vlak ca. ${fmt(PL.w/PL.ppm,0)} × ${fmt(PL.h/PL.ppm,0)} m` : "Schaal nog niet ingesteld";
+}
+function svgPt(ev){ const svg = $("#svg"); const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(q.x*10)/10, Math.round(q.y*10)/10]; }
+function bindMap(body){
+  const svg = $("#svg"); const PL = A.plans[plan];
+  let st = null;
+  svg.onpointerdown = ev => {
+    if (ev.button > 0) return;
+    const p = svgPt(ev), hit = ev.target.closest("[data-hit]")?.dataset.hit;
+    st = {p, sx:ev.clientX, sy:ev.clientY, moved:false, hit, pts:[p]};
+    if (mode !== "pan" || (hit && /^(zone|s5|kruis):/.test(hit))){ svg.setPointerCapture(ev.pointerId); ev.preventDefault(); }
+    if (mode === "route"){ const r = A.ritten.find(x => x.id === activeRit); if (r){ r.route ||= {huidig:[],nieuw:[]}; undo.push(r.route[plan].length); } }
+  };
+  svg.onpointermove = ev => {
+    if (!st) return;
+    if (Math.hypot(ev.clientX-st.sx, ev.clientY-st.sy) > 6) st.moved = true;
+    if (!st.moved) return;
+    const p = svgPt(ev), k = K();
+    if (mode === "route"){
+      const last = st.pts.at(-1); if (d2(last,p) > 5*k / Math.max(.5, zoom)) st.pts.push(p);
+      const r = A.ritten.find(x => x.id === activeRit); if (!r) return;
+      const pre = r.route[plan].slice(-1);
+      ghost = `<polyline points="${pre.concat(st.pts).map(q => q.join(",")).join(" ")}" fill="none" stroke="${SCOL(r.stroom)}" stroke-width="${4*k}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${6*k} ${4*k}"/>`;
+      drawMap();
+    } else if (mode === "zone"){
+      const [x0,y0] = st.p; ghost = `<rect x="${Math.min(x0,p[0])}" y="${Math.min(y0,p[1])}" width="${Math.abs(p[0]-x0)}" height="${Math.abs(p[1]-y0)}" fill="#FFAB54" fill-opacity=".2" stroke="#1B0E42" stroke-dasharray="${6*k} ${4*k}" stroke-width="${2*k}"/>`; drawMap();
+    } else if ((mode === "pan") && st.hit){
+      const [kind,id] = st.hit.split(":"); const arr = kind==="zone"?PL.zones:kind==="s5"?PL.s5:kind==="kruis"?PL.kruis:null; if (!arr) return;
+      const o = arr.find(x => x.id===id); if (!o) return;
+      if (!st.off) st.off = [o.x - st.p[0], o.y - st.p[1]];
+      o.x = p[0] + st.off[0]; o.y = p[1] + st.off[1]; st.dragged = true; drawMap();
+    }
+  };
+  svg.onpointerup = ev => {
+    if (!st) return; const s0 = st; st = null; ghost = "";
+    const p = svgPt(ev), k = K();
+    if (mode === "pan"){
+      if (s0.dragged){ touchA(); drawMap(); return; }
+      if (!s0.moved){ if (s0.hit){ const [kind,id] = s0.hit.split(":"); sel = {kind,id}; } else sel = null; drawMap(); renderSel(body); }
+      return;
+    }
+    if (mode === "route"){
+      const r = A.ritten.find(x => x.id === activeRit); if (!r){ drawMap(); return; }
+      let add = s0.moved ? rdp(s0.pts.concat([p]), 1.5*k) : [s0.p];
+      r.route[plan] = r.route[plan].concat(add.map(q => [Math.round(q[0]*10)/10, Math.round(q[1]*10)/10]));
+      touchA(); drawMap(); renderHint(body);
+    } else if (mode === "zone"){
+      if (!s0.moved){ drawMap(); toast("Sleep om een zone te tekenen."); return; }
+      const z = {id:uid(), x:Math.min(s0.p[0],p[0]), y:Math.min(s0.p[1],p[1]), w:Math.abs(p[0]-s0.p[0]), h:Math.abs(p[1]-s0.p[1]), label:"Zone " + (PL.zones.length+1), kleur:"#FFAB54"};
+      if (z.w < 10*k || z.h < 10*k){ drawMap(); return; }
+      PL.zones.push(z); sel = {kind:"zone", id:z.id}; touchA(); drawMap(); renderSel(body, true);
+    } else if (mode === "s5" && !s0.moved){
+      const m = {id:uid(), x:p[0], y:p[1], label:"5S-" + (PL.s5.length+1)}; PL.s5.push(m); sel = {kind:"s5", id:m.id}; touchA(); drawMap(); renderSel(body, true);
+    } else if (mode === "kruis" && !s0.moved){
+      const m = {id:uid(), x:p[0], y:p[1], soort:"mens-heftruck", notitie:""}; PL.kruis.push(m); sel = {kind:"kruis", id:m.id}; touchA(); drawMap(); renderSel(body, true);
+    } else if (mode === "schaal" && !s0.moved){
+      if (calib.length >= 2) calib = []; calib.push(p); drawMap(); renderHint(body);
+    } else if (mode === "gum" && !s0.moved && s0.hit){
+      const [kind,id] = s0.hit.split(":");
+      if (kind === "rit"){ const r = A.ritten.find(x => x.id===id); if (r){ r.route[plan] = []; toast(`Route R${r.nr} gewist op deze plattegrond.`); } }
+      else { const key = kind==="zone"?"zones":kind; PL[key] = PL[key].filter(x => x.id !== id); }
+      if (sel && sel.id === id) sel = null;
+      touchA(); drawMap(); renderSel(body);
+    } else drawMap();
+  };
+  svg.onpointercancel = () => { st = null; ghost = ""; drawMap(); };
+}
+function renderSel(body, focus){
+  const box = $("#selbox"); if (!box) return; const PL = A.plans[plan];
+  if (!sel){ box.hidden = true; return; }
+  let s = "";
+  if (sel.kind === "zone"){ const z = PL.zones.find(x => x.id===sel.id); if (!z){ box.hidden = true; return; }
+    s = `<div class="fields"><label class="f">Naam zone<input id="sl_label" value="${esc(z.label)}"></label><label class="f">Kleur<select id="sl_kleur">${[["#FFAB54","Oranje"],["#FF574E","Koraal"],["#2F6FC4","Blauw"],["#4F8A5B","Groen (schoon)"],["#A49FB3","Grijs"]].map(([v,l]) => `<option value="${v}" ${v===z.kleur?"selected":""}>${l}</option>`).join("")}</select></label></div>`; }
+  else if (sel.kind === "s5"){ const m = PL.s5.find(x => x.id===sel.id); if (!m){ box.hidden = true; return; }
+    s = `<div class="fields"><label class="f">5S-locatie<input id="sl_label" value="${esc(m.label)}" placeholder="bv. Gereedschapsbord"></label></div>`; }
+  else if (sel.kind === "kruis"){ const m = PL.kruis.find(x => x.id===sel.id); if (!m){ box.hidden = true; return; }
+    s = `<div class="fields"><label class="f">Soort kruising<select id="sl_soort">${KRUIS.map(([v,l]) => `<option value="${v}" ${v===m.soort?"selected":""}>${l}</option>`).join("")}</select></label><label class="f">Toelichting<input id="sl_notitie" value="${esc(m.notitie)}" placeholder="bv. heftruck rijdt door looppad"></label></div>`; }
+  else if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (!r){ box.hidden = true; return; } const c = ritCalc(A, r);
+    s = `<div class="row"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span><b style="color:var(--dark)">${esc(r.naam||"Rittype")}</b><span class="pill soft">${SNAME(r.stroom)}</span><span class="muted">${r.aantal||0}× · route ${fmt(routeM(A,r,plan),1)} m${r.heenTerug?" · heen en terug":""} · totaal ${fmt(c.totaal,0)} m</span></div>
+      <div class="row" style="margin-top:8px"><button id="sl_edit">Bewerk in ritlog</button><button id="sl_draw">Route aanvullen</button></div>`; }
+  box.innerHTML = `<div class="row between" style="margin-bottom:8px"><h3>Geselecteerd</h3><span class="row"><span class="confirm" id="sl_dw"><button class="ghost danger" id="sl_del">${sel.kind==="rit"?"Route wissen":"Wissen"}</button></span><button class="ghost" id="sl_x">Sluiten</button></span></div>` + s;
+  box.hidden = false;
+  const obj = () => sel.kind==="zone" ? PL.zones.find(x => x.id===sel.id) : sel.kind==="s5" ? PL.s5.find(x => x.id===sel.id) : PL.kruis.find(x => x.id===sel.id);
+  for (const k of ["label","kleur","soort","notitie"]) { const el = $("#sl_"+k); if (el) el.oninput = () => { obj()[k] = el.value; touchA(); drawMap(); }; }
+  $("#sl_x").onclick = () => { sel = null; drawMap(); renderSel(body); };
+  $("#sl_del").onclick = () => confirmIn($("#sl_dw"), "Zeker?", () => {
+    if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (r) r.route[plan] = []; }
+    else { const key = sel.kind==="zone"?"zones":sel.kind; PL[key] = PL[key].filter(x => x.id !== sel.id); }
+    sel = null; touchA(); drawMap(); renderSel(body); });
+  if ($("#sl_edit")) $("#sl_edit").onclick = () => { openRit = sel.id; tab = "ritlog"; renderAnalysis(); };
+  if ($("#sl_draw")) $("#sl_draw").onclick = () => { activeRit = sel.id; mode = "route"; sel = null; renderKaart(body); };
+  if (focus){ const i = $("#sl_label") || $("#sl_notitie"); if (i){ i.focus({preventScroll:true}); i.select?.(); } box.scrollIntoView({block:"nearest"}); }
+}
+/* plattegrond: als afbeelding in een eigen document (past ruim binnen de limiet) */
+const IMG = {};
+const imgUrl = PL => PL.img ? (PL.img.ref ? IMG[PL.img.ref] : PL.img.url) : null;
+function loadScript(src){ return new Promise((ok,no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("script")); document.head.append(s); }); }
+async function pdfToCanvas(f){
+  const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  if (!window.pdfjsLib){ await loadScript(base + "pdf.min.js"); await loadScript(base + "pdf.worker.min.js"); }
+  const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+  const doc = await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported:false}).promise;
+  const page = await doc.getPage(1); const v1 = page.getViewport({scale:1});
+  const vp = page.getViewport({scale: 2400 / Math.max(v1.width, v1.height)});
+  const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:g, viewport:vp}).promise; return c;
+}
+async function imageToCanvas(f){
+  let src;
+  if (window.createImageBitmap){ try{ src = await createImageBitmap(f, {imageOrientation:"from-image"}); }catch(e){ src = null; } }
+  if (!src){
+    const u = URL.createObjectURL(f);
+    try{ src = await new Promise((ok,no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("decode")); i.src = u; }); }
+    finally{ setTimeout(() => URL.revokeObjectURL(u), 1000); }
+  }
+  const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
+  const sc = Math.min(1, 2400 / Math.max(W,H));
+  const c = document.createElement("canvas"); c.width = Math.round(W*sc); c.height = Math.round(H*sc);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(src,0,0,c.width,c.height); return c;
+}
+function fitDataUrl(c, limit){
+  for (const max of [2000,1700,1400,1200,1000,800]){
+    const s = Math.min(1, max / Math.max(c.width, c.height));
+    const c2 = document.createElement("canvas"); c2.width = Math.round(c.width*s); c2.height = Math.round(c.height*s);
+    const g = c2.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c,0,0,c2.width,c2.height);
+    for (const q of [.72,.6,.48]){ const d = c2.toDataURL("image/jpeg", q); if (d.length < limit) return {data:d, w:c2.width, h:c2.height}; }
+  }
+  throw new Error("te groot");
+}
+async function uploadPlan(f, body){
+  if (!f) return; const PL = A.plans[plan];
+  const name = (f.name||"").toLowerCase(), isPdf = f.type === "application/pdf" || name.endsWith(".pdf");
+  savest("plattegrond laden…"); toast(isPdf ? "PDF wordt omgezet…" : "Plattegrond wordt geladen…");
+  let c;
+  try{ c = isPdf ? await pdfToCanvas(f) : await imageToCanvas(f); }
+  catch(e){
+    console.error(e); savest("");
+    toast(/\.(heic|heif)$/.test(name) ? "HEIC-foto's kan de browser niet openen. Kies op je iPhone 'Meest compatibel' of maak een schermafbeelding." : isPdf ? "Deze PDF kon niet geopend worden. Probeer een JPG of PNG." : "Dit bestand kon niet geopend worden. Gebruik een JPG, PNG of PDF.");
+    return;
+  }
+  try{
+    const fit = fitDataUrl(c, 1500000);
+    const ref = A.id + "-" + plan;
+    await store.put("plattegronden", {id:ref, analysisId:A.id, plan, data:fit.data});
+    IMG[ref] = fit.data;
+    const w = fit.w, h = fit.h;
+    const fx = w/PL.w, fy = h/PL.h, S = p => [p[0]*fx, p[1]*fy];
+    for (const r of A.ritten) if (r.route?.[plan]) r.route[plan] = r.route[plan].map(S);
+    for (const z of PL.zones){ z.x*=fx; z.y*=fy; z.w*=fx; z.h*=fy; }
+    for (const m of PL.s5.concat(PL.kruis)){ m.x*=fx; m.y*=fy; }
+    PL.img = {ref}; PL.w = w; PL.h = h; PL.ppm = null; zoom = 1; mode = "schaal"; calib = [];
+    touchA(); await flush(); renderKaart(body); toast("Plattegrond geladen. Stel nu de schaal in met een bekende afstand.");
+  }catch(e){ console.error(e); savest("opslaan mislukt"); toast("Opslaan van de plattegrond lukte niet (" + (e?.code || e?.message || "onbekend") + ")."); }
+}
+
+/* ---------- uitkomsten ---------- */
+function stats(){
+  const per = {}; for (const x of STROMEN) per[x[0]] = {n:0, m:0, mN:0, nNieuw:0, t:0, types:0};
+  let N = 0, M = 0, MN = 0, mFor = 0, T = 0;
+  for (const r of A.ritten){
+    const c = ritCalc(A, r), p = per[r.stroom] || (per[r.stroom] = {n:0,m:0,mN:0,nNieuw:0,t:0,types:0});
+    p.n += c.n; p.m += c.totaal; p.t += c.tijdTotaal; p.types++;
+    if (c.nieuwTotaal != null){ p.mN += c.nieuwTotaal; p.nNieuw++; MN += c.nieuwTotaal; mFor += c.totaal; }
+    N += c.n; M += c.totaal; T += c.tijdTotaal;
+  }
+  const ax = autoKruis(A, "huidig"), axN = autoKruis(A, "nieuw");
+  return {per, N, M, MN, mFor, T, ax, axN};
+}
+function pairKey(a,b){ return [a,b].sort().join("|"); }
+function renderUitkomst(body){
+  const S = stats(), PLh = A.plans.huidig;
+  const bespaar = S.mFor ? (1 - S.MN / S.mFor) * 100 : null;
+  let s = `<div class="stack">`;
+  if (!PLh.ppm) s += `<div class="notice">De schaal van de huidige plattegrond is niet ingesteld. De app-afstanden ontbreken daardoor; zelf ingevulde afstanden tellen wel mee.</div>`;
+  s += `<div class="kpis">
+    <div class="kpi"><b>${fmt(S.M,0)} m</b><small>Totale afstand huidig, deze meting</small></div>
+    <div class="kpi"><b>${fmt(S.N,0)}</b><small>Ritten in ${A.ritten.length} rittypes</small></div>
+    <div class="kpi"><b>${fmt(S.T/60,0)} min</b><small>Tijd onderweg (waar tijd is ingevuld)</small></div>
+    <div class="kpi c"><b>${bespaar!=null?fmt(bespaar,0)+"%":"–"}</b><small>${bespaar!=null?"Minder meters in de nieuwe situatie":"Teken routes op de nieuwe plattegrond voor de vergelijking"}</small></div>
+    <div class="kpi"><b>${PLh.kruis.length} / ${S.ax.length}</b><small>Kruisingen gemarkeerd / berekend uit routes</small></div>
+  </div>`;
+  // meters per stroom
+  const maxM = Math.max(1, ...Object.values(S.per).map(p => p.m));
+  s += `<section class="card stack"><h2>Meters per stroom</h2><div class="tscroll"><table><thead><tr><th>Stroom</th><th class="r">Rittypes</th><th class="r">Meters huidig</th><th style="min-width:120px"></th><th class="r">Meters nieuw*</th><th class="r">Verschil</th></tr></thead><tbody>`;
+  for (const [k,p] of Object.entries(S.per)){ if (!p.types) continue;
+    s += `<tr><td><span class="row" style="gap:6px"><i class="dot" style="background:${SCOL(k)}"></i>${SNAME(k)}</span></td><td class="r num">${p.types}</td><td class="r num">${fmt(p.m,0)}</td><td><div class="bar"><i style="width:${p.m/maxM*100}%;background:${SCOL(k)}"></i></div></td><td class="r num">${p.nNieuw?fmt(p.mN,0):"–"}</td><td class="r num">${p.nNieuw?fmt(p.mN - p.m,0):"–"}</td></tr>`; }
+  s += `</tbody><tfoot><tr><td>Totaal</td><td class="r num">${A.ritten.length}</td><td class="r num">${fmt(S.M,0)}</td><td></td><td class="r num">${S.MN?fmt(S.MN,0):"–"}</td><td class="r num">${S.MN?fmt(S.MN-S.mFor,0):"–"}</td></tr></tfoot></table></div>
+    <span class="muted">* Nieuw en verschil tellen alleen rittypes die ook op de nieuwe plattegrond getekend zijn.</span></section>`;
+  // gebruik per stroom
+  s += `<section class="card stack"><h2>Gebruik per stroom</h2><div class="tscroll"><table><thead><tr><th>Stroom</th><th class="r">Aantal ritten</th><th class="r">Aandeel</th><th style="min-width:120px"></th><th class="r">Tijd (min)</th></tr></thead><tbody>`;
+  for (const [k,p] of Object.entries(S.per)){ if (!p.types) continue; const pc = S.N ? p.n/S.N*100 : 0;
+    s += `<tr><td><span class="row" style="gap:6px"><i class="dot" style="background:${SCOL(k)}"></i>${SNAME(k)}</span></td><td class="r num">${p.n}</td><td class="r num">${fmt(pc,0)}%</td><td><div class="bar"><i style="width:${pc}%;background:${SCOL(k)}"></i></div></td><td class="r num">${p.t?fmt(p.t/60,0):"–"}</td></tr>`; }
+  s += `</tbody></table></div></section>`;
+  // per rittype
+  s += `<section class="card stack"><h2>Ritlog per rittype</h2><div class="tscroll"><table><thead><tr><th>Nr</th><th>Rittype</th><th>Stroom</th><th>Van → naar</th><th>Hulpmiddel</th><th class="r">Aantal</th><th>H/T</th><th class="r">m zelf</th><th class="r">m app</th><th class="r">m nieuw</th><th class="r">m totaal</th><th class="r">Stops</th></tr></thead><tbody>`;
+  s += A.ritten.map(r => { const c = ritCalc(A, r); return `<tr><td>R${r.nr}</td><td>${esc(r.naam)}</td><td>${SNAME(r.stroom)}</td><td>${esc([r.van,r.naar].filter(Boolean).join(" → "))}</td><td>${esc(r.hulpmiddel)}</td><td class="r num">${c.n}</td><td>${r.heenTerug?"ja":"nee"}</td><td class="r num">${c.zelf!=null?fmt(c.zelf,1):"–"}</td><td class="r num">${c.app!=null?fmt(c.app,1):"–"}</td><td class="r num">${c.nieuw!=null?fmt(c.nieuw,1):"–"}</td><td class="r num">${fmt(c.totaal,0)}</td><td class="r num">${(r.stops||[]).length}</td></tr>`; }).join("") || `<tr><td colspan="12" class="muted">Nog geen ritten.</td></tr>`;
+  s += `</tbody></table></div></section>`;
+  // kruisingen
+  const pairs = {}; for (const x of S.ax){ const key = pairKey(x.a.stroom, x.b.stroom); pairs[key] = (pairs[key]||0) + 1; }
+  const pairsN = {}; for (const x of S.axN){ const key = pairKey(x.a.stroom, x.b.stroom); pairsN[key] = (pairsN[key]||0) + 1; }
+  s += `<section class="card stack"><h2>Kruisingen</h2><div class="grid g2">
+    <div class="tscroll"><table><thead><tr><th>Stromen die kruisen</th><th class="r">Huidig</th><th class="r">Nieuw</th></tr></thead><tbody>${Object.keys(Object.assign({}, pairs, pairsN)).sort((a,b) => (pairs[b]||0)-(pairs[a]||0)).map(k => `<tr><td>${k.split("|").map(SNAME).join(" × ")}</td><td class="r num">${pairs[k]||0}</td><td class="r num">${pairsN[k]||0}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Geen kruisende routes berekend.</td></tr>`}</tbody></table><p class="muted">Berekend uit de getekende routes.</p></div>
+    <div class="tscroll"><table><thead><tr><th>Gemarkeerd</th><th>Soort</th><th>Toelichting</th></tr></thead><tbody>${PLh.kruis.map((m,i) => `<tr><td>K${i+1}</td><td>${KNAME(m.soort)}</td><td>${esc(m.notitie)}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Nog geen kruisingen gemarkeerd.</td></tr>`}</tbody></table></div></div></section>`;
+  // stops
+  const sr = {}; for (const r of A.ritten) for (const st of r.stops||[]) sr[st.reden] = (sr[st.reden]||0)+1;
+  if (Object.keys(sr).length) s += `<section class="card stack"><h2>Stops per reden</h2><div class="row">${Object.entries(sr).sort((a,b)=>b[1]-a[1]).map(([k,n]) => `<span class="pill">${esc(k)}: ${n}</span>`).join("")}</div></section>`;
+  s += `</div>`;
+  body.innerHTML = s;
+}
+
+/* ---------- export ---------- */
+function md(){
+  const S = stats(), L = [], PLh = A.plans.huidig, PLn = A.plans.nieuw;
+  const t = (h, rows) => { L.push("| " + h.join(" | ") + " |", "|" + h.map(() => "---").join("|") + "|"); rows.forEach(r => L.push("| " + r.map(x => String(x ?? "").replace(/\|/g,"/").replace(/\n/g," ")).join(" | ") + " |")); L.push(""); };
+  L.push(`# Spaghetti-analyse: ${A.naam}`, "");
+  L.push(`- Klant: ${P.klant||"-"}`, `- Locatie: ${P.locatie||"-"}`, `- Project: ${P.naam||"-"}`, `- Datum meting: ${A.datum||"-"}`, `- Observator: ${A.observator||"-"}`);
+  if (A.notities) L.push(`- Notities: ${A.notities.replace(/\n/g," ")}`);
+  L.push(`- Schaal huidige plattegrond: ${PLh.ppm?"ingesteld":"niet ingesteld"}${PLh.img?"":" (raster)"}; nieuwe plattegrond: ${PLn.ppm?"ingesteld":"niet ingesteld"}`, "");
+  L.push("Uitleg: afstanden in meters. 'm zelf' is door de observator geschat, 'm app' is gemeten op de getekende route op schaal (enkele reis). 'm totaal' = afstand enkele reis (zelf, anders app) × 2 bij heen en terug × aantal. 'm nieuw' is dezelfde route op de plattegrond van de nieuwe situatie. Dit is een meting van de huidige situatie, zonder aannames.", "");
+  L.push("## Kerncijfers", "");
+  L.push(`- Totale afstand huidig: ${fmt(S.M,0)} m in ${S.N} ritten (${A.ritten.length} rittypes)`);
+  if (S.T) L.push(`- Tijd onderweg (waar ingevuld): ${fmt(S.T/60,0)} min`);
+  if (S.mFor) L.push(`- Nieuwe situatie, voor rittypes die daar getekend zijn: ${fmt(S.MN,0)} m tegen ${fmt(S.mFor,0)} m nu (${fmt((1-S.MN/S.mFor)*100,0)}% minder)`);
+  L.push(`- Kruisingen: ${PLh.kruis.length} gemarkeerd, ${S.ax.length} berekend uit routes`, "");
+  L.push("## Meters en gebruik per stroom", "");
+  t(["Stroom","Rittypes","Ritten","Aandeel ritten","Meters huidig","Meters nieuw","Tijd (min)"], Object.entries(S.per).filter(([,p]) => p.types).map(([k,p]) => [SNAME(k), p.types, p.n, fmt(S.N?p.n/S.N*100:0,0)+"%", fmt(p.m,0), p.nNieuw?fmt(p.mN,0):"-", p.t?fmt(p.t/60,0):"-"]));
+  L.push("## Ritlog", "");
+  t(["Nr","Rittype","Stroom","Van","Naar","Hulpmiddel","Aantal","Heen en terug","Tijd per rit (s)","m zelf","m app","m nieuw","m totaal","Stops","Opmerking"],
+    A.ritten.map(r => { const c = ritCalc(A, r); return ["R"+r.nr, r.naam, SNAME(r.stroom), r.van, r.naar, r.hulpmiddel, c.n, r.heenTerug?"ja":"nee", r.tijdSec??"-", c.zelf!=null?fmt(c.zelf,1):"-", c.app!=null?fmt(c.app,1):"-", c.nieuw!=null?fmt(c.nieuw,1):"-", fmt(c.totaal,0), (r.stops||[]).map(s => s.reden + (s.notitie?` (${s.notitie})`:"")).join("; ") || "-", r.opmerking||"-"]; }));
+  L.push("## Kruisingen", "");
+  const pairs = {}; for (const x of S.ax){ const k = [x.a,x.b].map(r => `R${r.nr} ${r.naam} (${SNAME(r.stroom)})`).sort().join(" × "); pairs[k] = (pairs[k]||0)+1; }
+  t(["Routes die kruisen (huidig)","Aantal"], Object.entries(pairs).sort((a,b)=>b[1]-a[1]));
+  if (PLh.kruis.length) t(["Gemarkeerd","Soort","Toelichting"], PLh.kruis.map((m,i) => ["K"+(i+1), KNAME(m.soort), m.notitie||"-"]));
+  if (PLh.zones.length || PLh.s5.length){ L.push("## Zones en 5S-locaties (huidig)", ""); L.push("- Zones: " + (PLh.zones.map(z => z.label).join(", ") || "-")); L.push("- 5S-locaties: " + (PLh.s5.map(z => z.label).join(", ") || "-"), ""); }
+  L.push("## Vraag aan Claude", "");
+  L.push("Werk deze meting uit tot een spaghetti-analyse in de Ubrands-stijl: titel = onderwerp, ondertitel = conclusie in één zin, korte concrete zinnen, bron per observatie (data / vloer / gesprek). Geef: 1) de drukste stromen en routes, 2) de grootste loopafstanden en waar die vandaan komen, 3) kruisingen en veiligheidsrisico's, 4) stops en wat die zeggen, 5) verschil met de nieuwe situatie, 6) verbeterpunten ingedeeld als quick win (Q), verbeterlijn (L), doen als het past (P) en niet nu (N). Doe geen aannames die niet uit de data volgen; benoem ontbrekende gegevens.");
+  return L.join("\n");
+}
+function csv(){
+  const q = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  const rows = [["Nr","Rittype","Stroom","Van","Naar","Hulpmiddel","Aantal","Heen en terug","Tijd per rit (s)","m zelf","m app","m nieuw","m totaal","Stops","Opmerking"]];
+  for (const r of A.ritten){ const c = ritCalc(A, r); rows.push(["R"+r.nr, r.naam, SNAME(r.stroom), r.van, r.naar, r.hulpmiddel, c.n, r.heenTerug?"ja":"nee", r.tijdSec??"", c.zelf!=null?fmt(c.zelf,1):"", c.app!=null?fmt(c.app,1):"", c.nieuw!=null?fmt(c.nieuw,1):"", fmt(c.totaal,0), (r.stops||[]).map(s => s.reden).join(", "), r.opmerking]); }
+  return "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n");
+}
+function renderExport(body){
+  const text = md();
+  body.innerHTML = `<div class="grid g2" style="align-items:start">
+    <section class="card stack"><h2>Naar Claude</h2><p>Kopieer deze tekst en plak hem in een Claude-chat, of download hem als bestand. Er staat al een vraag onderaan die de analyse in Ubrands-stijl laat uitwerken.</p>
+      <div class="row"><button class="pri" id="cp">Tekst kopiëren</button><button id="dlmd">Download .md</button></div>
+      <textarea class="mdbox" id="mdbox" readonly aria-label="Exporttekst">${esc(text)}</textarea></section>
+    <section class="card stack"><h2>Andere bestanden</h2>
+      <div class="row"><button id="dlcsv">Ritlog als CSV (Excel)</button></div>
+      <div class="row"><button id="dlpngH">Plattegrond huidig (PNG)</button><button id="dlpngN">Plattegrond nieuw (PNG)</button></div>
+      <p class="muted">Een back-up van het hele project maak je op de projectpagina.</p></section></div>`;
+  $("#cp").onclick = async () => { try{ await navigator.clipboard.writeText(text); toast("Gekopieerd. Plak het in Claude."); }catch(e){ const t = $("#mdbox"); t.focus(); t.select(); toast("Tekst is geselecteerd. Kopieer met Ctrl+C of via het menu."); } };
+  $("#dlmd").onclick = () => saveFile(slug(A.naam) + ".md", text);
+  $("#dlcsv").onclick = () => saveFile(slug(A.naam) + "-ritlog.csv", csv());
+  $("#dlpngH").onclick = () => exportPng("huidig");
+  $("#dlpngN").onclick = () => exportPng("nieuw");
+}
+const slug = s => (String(s||"analyse").toLowerCase().replace(/[^\w\-]+/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,60) || "analyse");
+const MIME = {json:"application/json", md:"text/markdown;charset=utf-8", csv:"text/csv;charset=utf-8", png:"image/png"};
+async function saveFile(name, data){
+  try{
+    const blob = data instanceof Blob ? data : new Blob([data], {type: MIME[name.split(".").pop()] || "application/octet-stream"});
+    const u = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000); toast("Bestand opgeslagen in Downloads.");
+  }catch(e){ console.error(e); toast("Opslaan lukte niet."); }
+}
+async function exportPng(pl){
+  const PL = A.plans[pl], W = PL.w, H = PL.h, sc = Math.min(2, 3000/Math.max(W,H)), foot = 70;
+  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${mapSvg(PL, pl, {noImg:true})}</svg>`;
+  const c = document.createElement("canvas"); c.width = Math.round(W*sc); c.height = Math.round((H+foot)*sc);
+  const g = c.getContext("2d"); g.scale(sc,sc); g.fillStyle = "#FFF5E6"; g.fillRect(0,0,W,H+foot);
+  const load = src => new Promise((ok,no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  try{
+    if (imgUrl(PL)) g.drawImage(await load(imgUrl(PL)), 0, 0, W, H);
+    const u = URL.createObjectURL(new Blob([xml], {type:"image/svg+xml"})); g.drawImage(await load(u), 0, 0, W, H); URL.revokeObjectURL(u);
+    g.fillStyle = "#1B0E42"; g.font = "700 22px Fustat, Arial, sans-serif"; g.fillText(`${A.naam} · ${pl==="huidig"?"huidige situatie":"nieuwe situatie"}`, 14, H+30);
+    g.fillStyle = "#5F567B"; g.font = "15px Fustat, Arial, sans-serif"; g.fillText([P.klant,P.locatie,A.datum].filter(Boolean).join(" · "), 14, H+54);
+    c.toBlob(b => b && saveFile(`${slug(A.naam)}-${pl}.png`, b), "image/png");
+  }catch(e){ toast("PNG maken lukte niet."); }
+}
+async function importBackup(f){
+  if (!f) return;
+  try{
+    const d = JSON.parse(await f.text()); if (d.app !== "ubrands-analyses" || !d.project) throw 0;
+    const map = {}; const p = Object.assign({}, d.project, {id:uid(), naam:(d.project.naam||"Project") + " (teruggezet)"});
+    await store.put("projecten", p);
+    const plats = {}; for (const x of d.plattegronden||[]) plats[x.id] = x.data;
+    for (const a of d.analyses||[]){ if (!a) continue; const na = JSON.parse(JSON.stringify(Object.assign({}, a, {id:uid(), projectId:p.id})));
+      for (const k of ["huidig","nieuw"]){ const ref = na.plans?.[k]?.img?.ref; if (ref){ if (plats[ref]){ const nr = na.id + "-" + k; await store.put("plattegronden", {id:nr, analysisId:na.id, plan:k, data:plats[ref]}); na.plans[k].img = {ref:nr}; } else na.plans[k].img = null; } }
+      await store.put("analyses", na); }
+    projects.unshift(p); toast("Back-up teruggezet."); go("p-" + p.id);
+  }catch(e){ toast("Dit is geen back-up van deze app."); }
+}
+
+window.addEventListener("resize", () => { if (view==="analyse" && tab==="kaart") drawMap(); });
+
+/* ================= start ================= */
+(async function start(){
+  try{ idb = await openDb(); }
+  catch(e){ console.error(e); app.innerHTML = `<div class="notice">De opslag op dit apparaat is niet beschikbaar (${esc(e?.message||"onbekend")}). Gebruik je een privévenster? Open de app dan in een gewoon venster.</div>`; return; }
+  try{ if (navigator.storage?.persist) persisted = await navigator.storage.persisted() || await navigator.storage.persist(); }catch(e){}
+  savest("opgeslagen op dit apparaat");
+  readyResolve();
+  route();
+})();
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+})();
+</script>
+</body>
+</html>
