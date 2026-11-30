@@ -595,7 +595,7 @@ function lijnSchat(){
 }
 function ritHtml(r){
   const c = ritCalc(A, r), open = openRit === r.id, LS = lijnSchat()[r.id] || {};
-  const sub = [r.van && r.naar ? `${r.van} → ${r.naar}` : (r.van||r.naar), r.hulpmiddel, r.heenTerug ? "heen en terug" : null, c.perRit!=null ? `${fmt(c.perRit,0)} m per rit` : null].filter(Boolean).join(" · ");
+  const sub = [r.van && r.naar ? `${r.van} → ${r.naar}` : (r.van||r.naar), r.hulpmiddel].filter(Boolean).join(" · ");
   let s = `<div class="rit rl ${open?"open":""}" data-rid="${r.id}">
     <div class="rit-h"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span>
       <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(r.naam || "Nieuw rittype")} <span class="pill soft">${SNAME(r.stroom)}</span>${warnIcon(ritOntbreekt(r))}</b><small>${r.soort?`<span class="pill sk-${r.soort}" style="margin-right:4px">${SKNAME(r.soort)}</span>`:""}${esc(sub || "Tik om in te vullen")}${LS.afw ? ` · <span style="color:var(--coral-d)">⚠ afstand controleren</span>` : ""}${leeg(r.opmerking) ? "" : `<span style="display:block">✎ ${esc(String(r.opmerking).slice(0,80))}${String(r.opmerking).length > 80 ? "…" : ""}</span>`}</small></div>
