@@ -698,7 +698,7 @@ function bindRitlog(body){
   list.onclick = e => {
     const b = e.target.closest("[data-act]"); if (!b) return; const r = R(b); if (!r) return;
     const act = b.dataset.act;
-    if (act === "toggle"){ openRit = openRit === r.id ? null : r.id; activeRit = r.id; renderRitlog(body); if (openRit) setTimeout(() => $(`[data-rid="${r.id}"]`)?.scrollIntoView({block:"nearest"}), 20); }
+    if (act === "toggle"){ openRit = openRit === r.id ? null : r.id; activeRit = r.id; renderRitlog(body); if (openRit) setTimeout(() => { $(`[data-rid="${r.id}"]`)?.scrollIntoView({block:"nearest"}); if (!r.naam) $(`[data-rid="${r.id}"] [data-k="naam"]`)?.focus(); }, 20); }
     else if (act === "plus" || act === "min"){ if (act === "plus") (r.tikken ||= []).push(Date.now()); else if (+r.aantal > 0) r.tikken?.pop(); r.aantal = Math.max(0, (+r.aantal||0) + (act==="plus"?1:-1)); touchA(); redraw(r); if (act==="plus" && navigator.vibrate) try{ navigator.vibrate(15); }catch(_){} }
     else if (act === "meet"){
       if (!canStart()) return;
@@ -843,7 +843,9 @@ function renderHint(body){
     c.append(cl);
     const tip = document.createElement("span"); tip.className = "muted"; tip.style.flexBasis = "100%";
     tip.textContent = drawStyle === "recht" ? "Tik punt voor punt (recht op 45° en 90°). Vinger vasthouden en schuiven geeft een vergrootglas. Twee vingers: zoomen." : "Teken met je vinger, of tik losse punten. Sleep een bolletje om het te verplaatsen. Twee vingers: zoomen.";
-    h.innerHTML = ""; h.append(lab, s, len, seg, u, dv, c, tip);
+    const nm = document.createElement("input"); nm.value = r.naam || ""; nm.placeholder = "Naam rittype"; nm.setAttribute("aria-label","Naam rittype"); nm.style.cssText = "width:auto;flex:1 1 160px";
+    nm.oninput = () => { r.naam = nm.value; touchA(); const o = s.options[s.selectedIndex]; if (o) o.textContent = `R${r.nr} ${r.naam || "Nieuw rittype"}`; };
+    h.innerHTML = ""; h.append(lab, s, nm, len, seg, u, dv, c, tip);
   }
   if (mode === "schaal" && calib.length === 2){
     const i = document.createElement("input"); i.type = "number"; i.inputMode = "decimal"; i.min = "0.1"; i.step = "0.1"; i.placeholder = "meter"; i.style.width = "110px"; i.id = "calM";
@@ -1082,8 +1084,9 @@ function renderSel(body, focus, toon){
   else if (sel.kind === "kruis"){ const m = PL.kruis.find(x => x.id===sel.id); if (!m){ box.hidden = true; return; }
     s = `<div class="fields"><label class="f">Soort kruising<select id="sl_soort">${KRUIS.map(([v,l]) => `<option value="${v}" ${v===m.soort?"selected":""}>${l}</option>`).join("")}</select></label><label class="f">Toelichting<input id="sl_notitie" value="${esc(m.notitie)}" placeholder="bv. heftruck rijdt door looppad"></label></div>`; }
   else if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (!r){ box.hidden = true; return; } const c = ritCalc(A, r);
-    s = `<div class="row"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span><b style="color:var(--dark)">${esc(r.naam||"Rittype")}</b><span class="pill soft">${SNAME(r.stroom)}</span><span class="muted">${r.aantal||0}× · route ${fmt(routeM(A,r,plan),1)} m${r.heenTerug?" · heen en terug":""} · totaal ${fmt(c.totaal,0)} m</span></div>
-      <div class="row" style="margin-top:8px"><button id="sl_edit">Bewerk in ritlog</button><button id="sl_draw">Route aanvullen</button></div>`; }
+    s = `<div class="row"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span><span class="muted">${r.aantal||0}× · route ${fmt(routeM(A,r,plan),1)} m${r.heenTerug?" · heen en terug":""} · totaal ${fmt(c.totaal,0)} m</span></div>
+      <div class="fields" style="margin-top:8px"><label class="f">Naam rittype<input id="sl_naam" value="${esc(r.naam)}" placeholder="bv. Grondstof naar menger"></label><label class="f">Stroom<select id="sl_stroom">${STROMEN.map(x => `<option value="${x[0]}" ${x[0]===r.stroom?"selected":""}>${x[1]}</option>`).join("")}</select></label></div>
+      <div class="row" style="margin-top:8px"><button id="sl_edit">Meer invullen in ritlog</button><button id="sl_draw">Route aanvullen</button></div>`; }
   box.innerHTML = `<div class="row between" style="margin-bottom:8px"><h3>Geselecteerd</h3><span class="row"><span class="confirm" id="sl_dw"><button class="danger" id="sl_del">${({rit:"Route", zone:"Zone", s5:"5S-locatie", kruis:"Kruising"})[sel.kind] || ""} wissen</button></span><button class="ghost" id="sl_x">Sluiten</button></span></div>` + s;
   box.hidden = false;
   const obj = () => sel.kind==="zone" ? PL.zones.find(x => x.id===sel.id) : sel.kind==="s5" ? PL.s5.find(x => x.id===sel.id) : PL.kruis.find(x => x.id===sel.id);
@@ -1094,6 +1097,8 @@ function renderSel(body, focus, toon){
     else { const key = sel.kind==="zone"?"zones":sel.kind; PL[key] = PL[key].filter(x => x.id !== sel.id); }
     const wat = ({rit:"Route", zone:"Zone", s5:"5S-locatie", kruis:"Kruising"})[sel.kind] || "Item"; sel = null; touchA(); drawMap(); renderSel(body); gewist(`${wat} gewist.`); };
   if ($("#sl_audit")) $("#sl_audit").onclick = () => { openZone = sel.id; sel = null; tab = "audit"; renderAnalysis(); };
+  if ($("#sl_naam")) $("#sl_naam").oninput = e => { const r = A.ritten.find(x => x.id === sel.id); if (r){ r.naam = e.target.value; touchA(); } };
+  if ($("#sl_stroom")) $("#sl_stroom").onchange = e => { const r = A.ritten.find(x => x.id === sel.id); if (r){ r.stroom = e.target.value; touchA(); drawMap(); } };
   if ($("#sl_edit")) $("#sl_edit").onclick = () => { openRit = sel.id; tab = "ritlog"; renderAnalysis(); };
   if ($("#sl_draw")) $("#sl_draw").onclick = () => { activeRit = sel.id; mode = "route"; sel = null; renderKaart(body); };
   if (toon && !focus) box.scrollIntoView({block:"nearest", behavior:"smooth"});
