@@ -729,7 +729,7 @@ function bindRitlog(body){
 const HINTS = {
   pan: "Tik op een route, zone of markering om hem te bewerken. Sleep markeringen om ze te verplaatsen.",
   route: "Teken de route met je vinger of muis, of tik punt voor punt. Een nieuwe streep gaat verder waar de vorige stopte.",
-  zone: "Sleep een rechthoek om een zone te maken (bv. magazijn, mengruimte, schone zone).",
+  zone: "Sleep een rechthoek om een zone te maken (bv. magazijn, mengruimte, schone zone). Tik op een zone om hem te kiezen of te wissen.",
   s5: "Tik op een vaste plek: een 5S-locatie, zoals een rek, gereedschapsbord of afvalbak.",
   kruis: "Tik op een plek waar stromen elkaar kruisen.",
   schaal: "Tik twee punten waarvan je de echte afstand kent, bijvoorbeeld een muur of een stelling.",
@@ -737,7 +737,7 @@ const HINTS = {
 };
 const HINTS5 = {
   pan: "Tik op een zone om hem te bewerken of te auditen. Sleep een zone om hem te verplaatsen. Kleur = zonescore.",
-  zone: "Sleep een rechthoek om een auditzone te maken, bijvoorbeeld een werkplek, magazijn of mengruimte.",
+  zone: "Sleep een rechthoek om een auditzone te maken, bijvoorbeeld een werkplek, magazijn of mengruimte. Tik op een zone om hem te kiezen of te wissen.",
   gum: "Tik op een zone of 5S-locatie om hem te wissen."
 };
 let undo = []; let calib = []; let drawStyle = "recht", vsel = null, full = false, hlV = false;
@@ -1023,7 +1023,7 @@ function bindMap(body){
     const p = svgPt(ev), k = K();
     if (mode === "pan"){
       if (s0.dragged){ touchA(); drawMap(); return; }
-      if (!s0.moved){ if (s0.hit){ const [kind,id] = s0.hit.split(":"); sel = {kind,id}; } else sel = null; drawMap(); renderSel(body); }
+      if (!s0.moved){ if (s0.hit){ const [kind,id] = s0.hit.split(":"); sel = {kind,id}; } else sel = null; drawMap(); renderSel(body, false, !!sel); }
       return;
     }
     if (mode === "route"){
@@ -1039,8 +1039,10 @@ function bindMap(body){
       add = add.map(r1).filter((q,i,arr) => { const prev = i ? arr[i-1] : R.at(-1); return !prev || d2(prev,q) > 0.5 / scr(); });
       if (add.length){ undo.push(s0.snap); r.route[plan] = R.concat(add); vsel = null; touchA(); }
       drawMap(); renderHint(body);
+    } else if (["zone","s5","kruis"].includes(mode) && !s0.moved && s0.hit && /^(zone|s5|kruis):/.test(s0.hit)){
+      const [kind,id] = s0.hit.split(":"); sel = {kind,id}; drawMap(); renderSel(body, false, true);
     } else if (mode === "zone"){
-      if (!s0.moved){ drawMap(); toast("Sleep om een zone te tekenen."); return; }
+      if (!s0.moved){ drawMap(); toast("Sleep om een zone te tekenen. Tik op een zone om hem te kiezen of te wissen."); return; }
       const z = {id:uid(), x:Math.min(s0.p[0],p[0]), y:Math.min(s0.p[1],p[1]), w:Math.abs(p[0]-s0.p[0]), h:Math.abs(p[1]-s0.p[1]), label:"Zone " + (PL.zones.length+1), kleur:"#FFAB54"};
       if (z.w < 4*k || z.h < 4*k){ drawMap(); return; }
       PL.zones.push(z); sel = {kind:"zone", id:z.id}; touchA(); drawMap(); renderSel(body, true);
@@ -1060,7 +1062,7 @@ function bindMap(body){
   };
   svg.onpointerup = end; svg.onpointercancel = end;
 }
-function renderSel(body, focus){
+function renderSel(body, focus, toon){
   const box = $("#selbox"); if (!box) return; const PL = A.plans[plan];
   if (!sel){ box.hidden = true; return; }
   let s = "";
@@ -1074,7 +1076,7 @@ function renderSel(body, focus){
   else if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (!r){ box.hidden = true; return; } const c = ritCalc(A, r);
     s = `<div class="row"><span class="nr" style="background:${SCOL(r.stroom)}">R${r.nr}</span><b style="color:var(--dark)">${esc(r.naam||"Rittype")}</b><span class="pill soft">${SNAME(r.stroom)}</span><span class="muted">${r.aantal||0}× · route ${fmt(routeM(A,r,plan),1)} m${r.heenTerug?" · heen en terug":""} · totaal ${fmt(c.totaal,0)} m</span></div>
       <div class="row" style="margin-top:8px"><button id="sl_edit">Bewerk in ritlog</button><button id="sl_draw">Route aanvullen</button></div>`; }
-  box.innerHTML = `<div class="row between" style="margin-bottom:8px"><h3>Geselecteerd</h3><span class="row"><span class="confirm" id="sl_dw"><button class="ghost danger" id="sl_del">${sel.kind==="rit"?"Route wissen":"Wissen"}</button></span><button class="ghost" id="sl_x">Sluiten</button></span></div>` + s;
+  box.innerHTML = `<div class="row between" style="margin-bottom:8px"><h3>Geselecteerd</h3><span class="row"><span class="confirm" id="sl_dw"><button class="danger" id="sl_del">${({rit:"Route", zone:"Zone", s5:"5S-locatie", kruis:"Kruising"})[sel.kind] || ""} wissen</button></span><button class="ghost" id="sl_x">Sluiten</button></span></div>` + s;
   box.hidden = false;
   const obj = () => sel.kind==="zone" ? PL.zones.find(x => x.id===sel.id) : sel.kind==="s5" ? PL.s5.find(x => x.id===sel.id) : PL.kruis.find(x => x.id===sel.id);
   for (const k of ["label","kleur","soort","notitie"]) { const el = $("#sl_"+k); if (el) el.oninput = () => { obj()[k] = el.value; touchA(); drawMap(); }; }
@@ -1082,10 +1084,11 @@ function renderSel(body, focus){
   $("#sl_del").onclick = () => {
     if (sel.kind === "rit"){ const r = A.ritten.find(x => x.id===sel.id); if (r) r.route[plan] = []; }
     else { const key = sel.kind==="zone"?"zones":sel.kind; PL[key] = PL[key].filter(x => x.id !== sel.id); }
-    sel = null; touchA(); drawMap(); renderSel(body); gewist("Gewist."); };
+    const wat = ({rit:"Route", zone:"Zone", s5:"5S-locatie", kruis:"Kruising"})[sel.kind] || "Item"; sel = null; touchA(); drawMap(); renderSel(body); gewist(`${wat} gewist.`); };
   if ($("#sl_audit")) $("#sl_audit").onclick = () => { openZone = sel.id; sel = null; tab = "audit"; renderAnalysis(); };
   if ($("#sl_edit")) $("#sl_edit").onclick = () => { openRit = sel.id; tab = "ritlog"; renderAnalysis(); };
   if ($("#sl_draw")) $("#sl_draw").onclick = () => { activeRit = sel.id; mode = "route"; sel = null; renderKaart(body); };
+  if (toon && !focus) box.scrollIntoView({block:"nearest", behavior:"smooth"});
   if (focus){ const i = $("#sl_label") || $("#sl_notitie"); if (i){ i.focus({preventScroll:true}); i.select?.(); } box.scrollIntoView({block:"nearest"}); }
 }
 /* plattegrond: als afbeelding in een eigen document (past ruim binnen de limiet) */
@@ -2241,6 +2244,7 @@ function renderA3Export(body){
   try{ if (navigator.storage?.persist) persisted = await navigator.storage.persisted() || await navigator.storage.persist(); }catch(e){}
   savest("opgeslagen op dit apparaat");
   $("#undoBtn").onclick = undoLast;
+  document.addEventListener("keydown", e => { if ((e.key === "Delete" || e.key === "Backspace") && view === "analyse" && tab === "kaart" && sel && !e.target.closest("input,textarea,select")){ const b = $("#sl_del"); if (b){ e.preventDefault(); b.click(); } } });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkLang(); });
   readyResolve();
   route();
