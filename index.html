@@ -1458,7 +1458,16 @@ function bindHB(body){
   readyResolve();
   route();
 })();
-if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+/* updates: bij openen en terugkeren naar de app kijken of er een nieuwe versie is; zo ja, één keer verversen */
+if ("serviceWorker" in navigator){
+  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", async () => { if (!hadCtrl || reloaded) return; reloaded = true; if (pending.size) await flush(); location.reload(); });
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", {updateViaCache:"none"}).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    setTimeout(check, 3000);
+  }).catch(() => {}));
+}
 })();
 </script>
 </body>
