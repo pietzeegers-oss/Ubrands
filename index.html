@@ -119,6 +119,12 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--te
 .metingen span{display:inline-flex;align-items:center;gap:4px;background:var(--white);border:1px solid var(--sand);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px;color:var(--dark)}
 .metingen button{min-height:26px;min-width:26px;padding:0;border:0;background:none;color:var(--coral-d)}
 .sk-nodig{background:#2F7D4F}.sk-verbeteren{background:var(--orange);color:var(--dark)}.sk-verspilling{background:var(--coral)}
+.hbchart{width:100%;height:auto;display:block}
+.sect{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px dashed var(--sand)}
+.sect:first-child{border-top:0;padding-top:0}
+.sect h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.inl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.inl input{width:110px}
 .rit-b{border-top:1px solid var(--sand);padding:12px;display:flex;flex-direction:column;gap:12px;background:var(--cream-l)}
 .dist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px}
 .dist div{background:var(--white);border:1px solid var(--sand);border-radius:10px;padding:8px 10px}
@@ -217,12 +223,12 @@ const SKNAME = k => (SOORT.find(x => x[0]===k)||[k,"Niet ingedeeld"])[1];
 const VREDEN = ["Zoeken","Dubbel halen","Leeg terugrijden","Omweg","Wachten","Materiaal ontbreekt","Overig"];
 const median = a => { if (!a.length) return null; const b = [...a].sort((x,y) => x-y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m-1]+b[m])/2; };
 const tijdRit = r => (r.metingen?.length ? median(r.metingen.map(x => x.sec)) : (+r.tijdSec || null));
-const fmtT = sec => sec == null ? "–" : (sec >= 60 ? `${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,"0")} min` : `${Math.round(sec)} s`);
+const fmtT = sec => sec == null ? "–" : sec < 10 ? `${fmt(sec,1)} s` : (sec >= 60 ? `${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,"0")} min` : `${Math.round(sec)} s`);
 const klok = ts => new Date(ts).toLocaleTimeString("nl-NL",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const KNAME = k => (KRUIS.find(x => x[0]===k)||[k,k])[1];
 const TYPES = [
   ["spaghetti","Spaghetti-analyse","Stromen, ritten en loopafstanden op de plattegrond.",true],
-  ["5s","5S","Komt later.",false],["a3","A3","Komt later.",false],["heartbeat","Heartbeat","Komt later.",false]];
+  ["5s","5S","Komt later.",false],["a3","A3","Komt later.",false],["heartbeat","Heartbeat","Ritme van de productie: cyclustijd, output, stilstand en takt.",true]];
 
 /* ================= opslag ================= */
 // Alles staat op dit apparaat (IndexedDB). Back-up via exportbestand. Later uit te breiden met cloudopslag.
@@ -352,11 +358,14 @@ async function openProject(id){
 async function openAnalysis(id){
   if (!A || A.id !== id){
     A = await store.get("analyses", id); if (!A){ go("projecten"); return; }
-    A.plans ||= {huidig:newPlan(), nieuw:newPlan()};
-    for (const k of ["huidig","nieuw"]){ A.plans[k] = Object.assign(newPlan(), A.plans[k]); }
-    A.ritten ||= [];
-    openRit = null; sel = null; mode = "pan"; activeRit = A.ritten[0]?.id || null;
-    for (const k of ["huidig","nieuw"]){ const ref = A.plans[k].img?.ref; if (ref) await loadImg(ref); }
+    openRit = null; sel = null; mode = "pan";
+    if (A.type === "heartbeat"){ A.stappen ||= []; A.omstellingen ||= []; tab = "stappen"; }
+    else {
+      A.plans ||= {huidig:newPlan(), nieuw:newPlan()};
+      for (const k of ["huidig","nieuw"]){ A.plans[k] = Object.assign(newPlan(), A.plans[k]); }
+      A.ritten ||= []; activeRit = A.ritten[0]?.id || null; if (!["ritlog","kaart","uitkomst","export"].includes(tab)) tab = "ritlog";
+      for (const k of ["huidig","nieuw"]){ const ref = A.plans[k].img?.ref; if (ref) await loadImg(ref); }
+    }
   }
   if (!P || P.id !== A.projectId) P = await store.get("projecten", A.projectId) || {id:A.projectId, naam:"Project", klant:"", locatie:""};
   view = "analyse"; render();
@@ -427,14 +436,14 @@ function renderProject(){
   if (!analyses.length) s += `<p class="muted">Nog geen analyses in dit project. Kies hieronder wat je gaat doen.</p>`;
   else s += `<div class="plist">` + analyses.map(a => {
       const tot = a.ritten?.reduce((x,r) => x + (+r.aantal||0), 0) || 0;
-      return `<button class="pcard" data-a="${a.id}"><span class="k">${esc(TYPES.find(t=>t[0]===a.type)?.[1]||a.type)}</span><h3>${esc(a.naam)}</h3><span class="muted">${esc(a.datum||"")} · ${a.ritten?.length||0} rittypes · ${tot} ritten</span></button>`; }).join("") + `</div>`;
+      return `<button class="pcard" data-a="${a.id}"><span class="k">${esc(TYPES.find(t=>t[0]===a.type)?.[1]||a.type)}</span><h3>${esc(a.naam)}</h3><span class="muted">${esc(a.datum||"")} · ${a.type==="heartbeat" ? `${a.stappen?.length||0} stappen · ${(a.stappen||[]).reduce((x,st) => x + (st.cycli?.length||0), 0)} cycli gemeten` : `${a.ritten?.length||0} rittypes · ${tot} ritten`}</span></button>`; }).join("") + `</div>`;
   s += `<h3 style="margin-top:6px">Nieuwe analyse</h3><div class="atype">` + TYPES.map(t => `<button class="tbtn" data-t="${t[0]}" ${t[3]?"":"disabled"}><b>${t[1]}</b><span class="muted">${t[2]}</span></button>`).join("") + `</div></section>
   <section class="card row between"><span class="muted">Back-up van dit project met alle analyses, als bestand.</span>
     <div class="row"><button id="bkP">Back-up maken</button><span class="confirm" id="delPw"><button class="danger" id="delP">Project verwijderen</button></span></div></section>`;
   app.innerHTML = s;
   for (const k of ["klant","locatie","naam","datum","contact","notities"]) $("#p_"+k).oninput = e => { P[k] = e.target.value; touchP(); if (k==="naam") crumbs(); };
   $$("[data-a]").forEach(b => b.onclick = () => go("a-" + b.dataset.a));
-  $$("[data-t]").forEach(b => b.onclick = async () => { const a = newAnalysis(P.id); await store.put("analyses", a); go("a-" + a.id); });
+  $$("[data-t]").forEach(b => b.onclick = async () => { const a = b.dataset.t === "heartbeat" ? newHB(P.id) : newAnalysis(P.id); await store.put("analyses", a); go("a-" + a.id); });
   $("#bkP").onclick = async () => { await flush(); const full = await Promise.all(analyses.map(a => store.get("analyses", a.id)));
     const plats = []; for (const a of full) for (const k of ["huidig","nieuw"]){ const ref = a?.plans?.[k]?.img?.ref; if (ref){ const d = await store.get("plattegronden", ref).catch(() => null); if (d) plats.push({id:d.id, analysisId:d.analysisId, plan:d.plan, w:d.w, h:d.h, data: d.blob ? await blobToDataUrl(d.blob) : d.data}); } }
     saveFile(slug(P.naam) + "-backup.json", JSON.stringify({app:"ubrands-analyses", versie:3, project:P, analyses:full, plattegronden:plats}, null, 2)); };
@@ -453,6 +462,7 @@ function confirmIn(wrap, label, fn){
 /* ================= analyse ================= */
 let openRit = null, sel = null, mode = "pan", activeRit = null, zoom = 1;
 function renderAnalysis(){
+  if (A.type === "heartbeat") return renderHB();
   let s = `<div class="row between" style="align-items:flex-end"><div><h1>${esc(A.naam)}</h1><div class="sub">${esc([P.klant,P.locatie,P.naam].filter(Boolean).join(" · "))}</div></div>
     <div class="tabs" role="tablist">${[["ritlog","Ritlog"],["kaart","Plattegrond"],["uitkomst","Uitkomsten"],["export","Export"]].map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("")}</div></div>
     <div id="tabbody"></div>`;
@@ -559,8 +569,7 @@ function bindRitlog(body){
     if (act === "toggle"){ openRit = openRit === r.id ? null : r.id; activeRit = r.id; renderRitlog(body); if (openRit) setTimeout(() => $(`[data-rid="${r.id}"]`)?.scrollIntoView({block:"nearest"}), 20); }
     else if (act === "plus" || act === "min"){ r.aantal = Math.max(0, (+r.aantal||0) + (act==="plus"?1:-1)); touchA(); redraw(r); if (act==="plus" && navigator.vibrate) try{ navigator.vibrate(15); }catch(_){} }
     else if (act === "meet"){
-      const other = A.ritten.find(x => x.lopend && x !== r);
-      if (other){ toast(`Stop eerst de meting die loopt bij R${other.nr}.`); return; }
+      if (!canStart()) return;
       r.lopend = Date.now(); touchA(); redraw(r);
     }
     else if (act === "stopmeet"){
@@ -1147,6 +1156,298 @@ async function importBackup(f){
 }
 
 window.addEventListener("resize", () => { if (view==="analyse" && tab==="kaart") drawMap(); });
+
+
+/* ================= gedeeld: meten, turven, tellen (voor elk analysetype) ================= */
+// Een meting = alleen een starttijd bewaren. Bij Stop wordt de duur berekend. Er loopt niets op de achtergrond.
+function anyLopend(A){
+  const out = [];
+  for (const r of A.ritten||[]) if (r.lopend) out.push(`R${r.nr}`);
+  for (const st of A.stappen||[]){ if (st.lopend) out.push(st.naam || "stap"); if (st.lopendStil) out.push((st.naam || "stap") + " (stilstand)"); }
+  for (const o of A.omstellingen||[]) if (o.lopend) out.push("omstelling");
+  return out;
+}
+function canStart(){ const l = anyLopend(A); if (l.length){ toast(`Stop eerst de meting die loopt bij ${l[0]}.`); return false; } return true; }
+const durSec = start => Math.round((Date.now() - start) / 1000);
+const geleden = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "net" : m < 60 ? `${m} min geleden` : `${Math.floor(m/60)} u ${m%60} min geleden`; };
+const tijdChips = (list, act, extra="") => `<div class="metingen">${list.map((m,i) => `<span class="num">${m.start||m.t?klok(m.start||m.t).slice(0,5)+" · ":""}${m.label?esc(m.label)+" · ":""}${m.sec!=null?fmtT(m.sec):(m.n!=null?esc(m.n):"geturfd")}<button data-act="${act}" data-i="${i}" ${extra} aria-label="Wissen">✕</button></span>`).join("")}</div>`;
+const enk = E => ({stuks:"stuk", dozen:"doos", pallets:"pallet", batches:"batch", flessen:"fles", potten:"pot"})[String(E).toLowerCase()] || E;
+const fmtU = (n, d=0) => n == null ? "–" : fmt(n, d);
+
+/* ================= heartbeat ================= */
+const STILREDEN = ["Storing","Wachten op materiaal","Wachten op mensen","Omstellen","Overig"];
+const DAGTYPE = ["Normale dag","Storing","Drukke dag","Personeelstekort","Anders"];
+const STAP_SNEL = ["Mengen","Afvullen","Labelen","Inpakken"];
+function newHB(projectId){ return { id:uid(), projectId, type:"heartbeat", naam:"Heartbeat", datum:today(), observator:"", notities:"", product:"", eenheid:"stuks",
+  beschikbaarMin:null, gepland:null, productie:null, dagType:"", dagNotitie:"", stappen:[], omstellingen:[], createdAt:Date.now() }; }
+function newStap(A, naam){ const nr = 1 + A.stappen.reduce((m,x) => Math.max(m, x.nr||0), 0);
+  return { id:uid(), nr, naam:naam||"", perCyclus:1, cycli:[], lopend:null, stil:[], lopendStil:null, tellingen:[], voorraad:[], batchAan:null, batchWeg:null, opmerking:"" }; }
+function hbStap(st){
+  const med = median(st.cycli.map(c => c.sec)), pc = +st.perCyclus > 0 ? +st.perCyclus : 1;
+  const per = med != null ? med / pc : null;
+  const T = st.tellingen; let rate = null, telN = 0, telH = 0;
+  if (T.length >= 2){ telN = T.slice(1).reduce((a,t) => a + (+t.n||0), 0); telH = (T.at(-1).t - T[0].t) / 3600000; if (telH > 0) rate = telN / telH; }
+  const werkelijk = rate ? 3600 / rate : null;
+  const reden = {}; let stilSec = 0, stilGemeten = 0;
+  for (const x of st.stil){ const r = reden[x.reden] ||= {n:0, sec:0, gemeten:0}; r.n++; if (x.sec != null){ r.sec += x.sec; r.gemeten++; stilSec += x.sec; stilGemeten++; } }
+  const voorraadGem = st.voorraad.length ? st.voorraad.reduce((a,v) => a + (+v.n||0), 0) / st.voorraad.length : null;
+  const batch = st.batchAan && st.batchWeg ? (st.batchWeg - st.batchAan) / 1000 : null;
+  return { med, per, n:st.cycli.length, rate, werkelijk, telN, telH, reden, stilN:st.stil.length, stilSec, stilGemeten, voorraadGem, batch, tempo: werkelijk ?? per };
+}
+function hbStats(A){
+  const rows = A.stappen.map(st => [st, hbStap(st)]);
+  const takt = (+A.beschikbaarMin > 0 && +A.gepland > 0) ? A.beschikbaarMin * 60 / A.gepland : null;
+  const slow = rows.filter(([,c]) => c.tempo != null).sort((a,b) => b[1].tempo - a[1].tempo)[0] || null;
+  const lastOut = [...rows].reverse().find(([,c]) => c.rate);
+  const outRate = lastOut ? lastOut[1].rate : null;
+  const reden = {}; for (const [,c] of rows) for (const [k,v] of Object.entries(c.reden)){ const r = reden[k] ||= {n:0, sec:0, gemeten:0}; r.n += v.n; r.sec += v.sec; r.gemeten += v.gemeten; }
+  const aan = rows.map(([st]) => st.batchAan).filter(Boolean), weg = rows.map(([st]) => st.batchWeg).filter(Boolean);
+  const doorBatch = aan.length && weg.length && Math.max(...weg) > Math.min(...aan) ? (Math.max(...weg) - Math.min(...aan)) / 1000 : null;
+  const vrd = rows.filter(([,c]) => c.voorraadGem != null), vrdTot = vrd.reduce((a,[,c]) => a + c.voorraadGem, 0);
+  const doorSchat = vrd.length && outRate ? vrdTot / outRate * 3600 : null;
+  const om = A.omstellingen.filter(o => o.sec != null), omMed = median(om.map(o => o.sec));
+  return { rows, takt, slow, lastOut, outRate, reden, doorBatch, doorSchat, vrdTot, vrdN: vrd.length, om, omMed };
+}
+let openStap = null;
+function hbTabs(){ return [["stappen","Stappen"],["omstel","Omstelling"],["uitkomst","Uitkomsten"],["export","Export"]]; }
+function renderHB(){
+  if (!hbTabs().some(([k]) => k === tab)) tab = "stappen";
+  app.innerHTML = `<div class="row between" style="align-items:flex-end"><div><h1>${esc(A.naam)}</h1><div class="sub">${esc([P.klant,P.locatie,P.naam].filter(Boolean).join(" · "))}</div></div>
+    <div class="tabs" role="tablist">${hbTabs().map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("")}</div></div>
+    <div id="tabbody"></div>`;
+  $$("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; renderHB(); });
+  const body = $("#tabbody");
+  if (tab === "stappen") renderStappen(body);
+  else if (tab === "omstel") renderOmstel(body);
+  else if (tab === "uitkomst") renderHBUit(body);
+  else renderHBExport(body);
+  bindHB(body);
+}
+function hbGegevens(){
+  const f = (k, l, type="text", extra="") => `<label class="f">${l}<input data-a="${k}" type="${type}" value="${esc(A[k] ?? "")}" ${extra}></label>`;
+  return `<details class="card" ${A.stappen.length?"":"open"}><summary style="cursor:pointer;color:var(--dark);font-weight:700">Gegevens meting</summary>
+    <div class="fields" style="margin-top:10px">
+      ${f("naam","Naam analyse")}${f("datum","Datum meting","date")}${f("observator","Observator")}
+      ${f("product","Product dat draait","text",'placeholder="bv. shampoo 250 ml"')}
+      ${f("eenheid","Eenheid","text",'list="eenh" placeholder="stuks, dozen, pallets"')}
+      ${f("beschikbaarMin","Beschikbare productietijd (min, na pauzes)","number",'inputmode="numeric" min="0"')}
+      ${f("gepland","Benodigd aantal (gepland)","number",'inputmode="numeric" min="0"')}
+      ${f("productie","Werkelijke productie van de dag","number",'inputmode="numeric" min="0"')}
+      <label class="f">Wat speelde er die dag<select data-a="dagType"><option value="">Kies…</option>${DAGTYPE.map(x => `<option ${x===A.dagType?"selected":""}>${x}</option>`).join("")}</select></label>
+    </div>
+    <label class="f" style="margin-top:10px">Toelichting dag<input data-a="dagNotitie" value="${esc(A.dagNotitie)}" placeholder="bv. lijn 2 lag stil tot 10:00"></label>
+    <label class="f" style="margin-top:10px">Notities<textarea data-a="notities" rows="2">${esc(A.notities)}</textarea></label>
+    <datalist id="eenh"><option value="stuks"><option value="dozen"><option value="pallets"><option value="batches"></datalist>
+  </details>`;
+}
+function renderStappen(body){
+  let s = `<div class="stack">${hbGegevens()}
+    <div class="row between"><div><h2>Processtappen</h2><span class="muted">Per stap: cyclustijd meten, stilstand turven of meten, output tellen en tussenvoorraad noteren.</span></div><button class="pri" data-act="newstap">Nieuwe stap</button></div>`;
+  const ontbreekt = STAP_SNEL.filter(n => !A.stappen.some(x => x.naam.toLowerCase() === n.toLowerCase()));
+  if (!A.stappen.length) s += `<div class="empty"><h3>Nog geen stappen</h3><p>Voeg de stappen toe die je gaat meten. Snel toevoegen:</p><div class="chips" style="justify-content:center">${STAP_SNEL.map(n => `<button data-act="snelstap" data-v="${n}">${n}</button>`).join("")}<button class="pri" data-act="snelalle">Alle vier</button></div></div>`;
+  else if (ontbreekt.length) s += `<div class="row"><span class="muted">Snel toevoegen:</span><div class="chips">${ontbreekt.map(n => `<button data-act="snelstap" data-v="${n}">${n}</button>`).join("")}</div></div>`;
+  s += `<div class="stack">` + A.stappen.map(stapHtml).join("") + `</div></div>`;
+  body.innerHTML = s;
+}
+function stapHtml(st){
+  const c = hbStap(st), open = openStap === st.id, E = esc(A.eenheid || "stuks");
+  const sub = [c.n ? `${c.n} cycli · mediaan ${fmtT(c.med)}` : "nog geen cycli", c.rate ? `${fmt(c.rate,0)} ${E}/uur` : null, c.stilN ? `${c.stilN}× stilstand` : null].filter(Boolean).join(" · ");
+  let s = `<div class="rit ${open?"open":""}" data-sid="${st.id}">
+    <div class="rit-h"><span class="nr">S${st.nr}</span>
+      <div class="main" data-act="toggle" role="button" tabindex="0" aria-expanded="${open}"><b>${esc(st.naam || "Nieuwe stap")}</b><small>${esc(sub)}</small></div>
+      <div class="counter">${st.lopend || st.lopendStil ? "" : `<button class="meet" data-act="meetc">Meet cyclus</button>`}</div>
+      ${st.lopend ? `<div class="loopt"><b>Cyclus loopt sinds ${klok(st.lopend)}</b><button class="pri" data-act="stopc">Stop</button><button class="ghost" data-act="annc">Annuleren</button><span class="muted">${c.n} van 10–20 gemeten</span></div>` : ""}
+      ${st.lopendStil ? `<div class="loopt"><b>Stilstand sinds ${klok(st.lopendStil)}. Stop met reden:</b><div class="chips">${STILREDEN.map(x => `<button class="pri" data-act="stopstil" data-v="${x}">${x}</button>`).join("")}</div><button class="ghost" data-act="annstil">Annuleren</button></div>` : ""}
+    </div>`;
+  if (open){
+    const T = st.tellingen;
+    s += `<div class="rit-b">
+      <div class="sect"><div class="fields">
+        <label class="f">Naam stap<input data-k="naam" value="${esc(st.naam)}" placeholder="bv. Afvullen"></label>
+        <label class="f">${E} per cyclus<input data-k="perCyclus" type="number" inputmode="decimal" min="0" step="any" value="${esc(st.perCyclus ?? 1)}"></label>
+      </div></div>
+      <div class="sect"><h3>Cyclustijd <span class="pill ${c.n>=10?"":"o"}">${c.n} van 10–20</span></h3>
+        <div class="dist"><div><small>Mediaan per cyclus</small><b class="num">${fmtT(c.med)}</b></div><div><small>Per ${enk(E)} (technisch)</small><b class="num">${fmtT(c.per)}</b></div></div>
+        ${st.cycli.length ? tijdChips(st.cycli, "delc") : `<span class="muted">Tik op Meet cyclus als een cyclus begint, en op Stop als de volgende begint.</span>`}</div>
+      <div class="sect"><h3>Stilstand</h3>
+        <span class="muted">Tik een reden om te turven, of meet de duur.</span>
+        <div class="chips">${STILREDEN.map(x => `<button data-act="turfstil" data-v="${x}">+1 ${x}${c.reden[x]?` (${c.reden[x].n})`:""}</button>`).join("")}</div>
+        <div class="row">${st.lopend || st.lopendStil ? "" : `<button class="dark" data-act="meetstil">Meet stilstand</button>`}${c.stilGemeten ? `<span class="muted">Gemeten stilstand: ${fmtT(c.stilSec)}</span>` : ""}</div>
+        ${st.stil.length ? tijdChips(st.stil.map(x => Object.assign({label:x.reden}, x)), "delstil") : ""}</div>
+      <div class="sect"><h3>Output-ritme</h3>
+        ${!T.length ? `<span class="muted">Start de telling aan het eind van deze stap. Daarna tel je bijvoorbeeld elk kwartier hoeveel ${E} er sinds de vorige telling klaar zijn.</span><div class="row"><button class="dark" data-act="tstart">Start telling</button></div>`
+          : `<div class="inl"><input type="number" inputmode="numeric" min="0" placeholder="${E}" data-in="tel" aria-label="Aantal sinds vorige telling"><button class="pri" data-act="tel">Tel nu</button><span class="muted">vorige telling ${klok(T.at(-1).t).slice(0,5)}, ${geleden(T.at(-1).t)}</span></div>
+             <div class="metingen">${T.map((t,i) => `<span class="num">${klok(t.t).slice(0,5)} · ${i ? "+" + esc(t.n) : "start"}<button data-act="deltel" data-i="${i}" aria-label="Telling wissen">✕</button></span>`).join("")}</div>
+             ${c.rate ? `<div class="dist"><div><small>Output per uur</small><b class="num">${fmt(c.rate,0)} ${E}</b></div><div><small>Per ${enk(E)} (werkelijk, incl. stilstand)</small><b class="num">${fmtT(c.werkelijk)}</b></div></div>` : ""}`}
+      </div>
+      <div class="sect"><h3>Tussenvoorraad na deze stap</h3>
+        <div class="inl"><input type="number" inputmode="numeric" min="0" placeholder="${E}" data-in="vrd" aria-label="Tussenvoorraad"><button data-act="vrd">Noteer</button></div>
+        ${st.voorraad.length ? tijdChips(st.voorraad, "delvrd") : `<span class="muted">Tel twee keer op een vast tijdstip, bijvoorbeeld 10:00 en 14:00.</span>`}</div>
+      <div class="sect"><h3>Gemarkeerde batch (doorlooptijd)</h3>
+        <div class="row"><button data-act="baan">${st.batchAan ? "Komt aan: " + klok(st.batchAan).slice(0,5) : "Batch komt aan"}</button><button data-act="bweg">${st.batchWeg ? "Gaat weg: " + klok(st.batchWeg).slice(0,5) : "Batch gaat weg"}</button>${st.batchAan || st.batchWeg ? `<button class="ghost danger" data-act="breset">Wissen</button>` : ""}${c.batch != null ? `<span class="pill">${fmtT(c.batch)} in deze stap</span>` : ""}</div></div>
+      <label class="f">Opmerking<textarea data-k="opmerking" rows="2">${esc(st.opmerking)}</textarea></label>
+      <div class="row between"><button data-act="toggle" class="dark">Klaar</button><span class="confirm"><button class="danger ghost" data-act="delstap">Stap wissen</button></span></div>
+    </div>`;
+  }
+  return s + `</div>`;
+}
+function renderOmstel(body){
+  const S = hbStats(A), E = esc(A.eenheid || "stuks"), lop = A.omstellingen.find(o => o.lopend);
+  let s = `<div class="stack">
+  <section class="card stack"><h2>Omstellingen</h2><p class="muted" style="margin:0">Meet van het laatste goede product A tot het eerste goede product B.</p>
+    ${lop ? `<div class="loopt"><b>Omstelling ${esc(lop.van||"A")} → ${esc(lop.naar||"B")} loopt sinds ${klok(lop.lopend)}</b><button class="pri" data-act="stopom">Stop</button><button class="ghost" data-act="annom">Annuleren</button></div>`
+      : `<div class="fields"><label class="f">Van product (A)<input data-in="omvan" placeholder="bv. 250 ml"></label><label class="f">Naar product (B)<input data-in="omnaar" placeholder="bv. 500 ml"></label></div><div class="row"><button class="meet dark" data-act="meetom">Meet omstelling</button></div>`}
+    ${S.om.length ? `<div class="tscroll"><table><thead><tr><th>Start</th><th>Van → naar</th><th class="r">Duur</th><th></th></tr></thead><tbody>${A.omstellingen.map((o,i) => o.sec==null ? "" : `<tr><td>${klok(o.start).slice(0,5)}</td><td>${esc(o.van||"A")} → ${esc(o.naar||"B")}</td><td class="r num">${fmtT(o.sec)}</td><td class="r"><button class="ghost danger" data-act="delom" data-i="${i}" aria-label="Wissen">✕</button></td></tr>`).join("")}</tbody></table></div><span class="muted">Mediaan: ${fmtT(S.omMed)}</span>` : ""}
+  </section>
+  <section class="card stack"><h2>Doorlooptijd</h2>
+    <p class="muted" style="margin:0">Volg een gemarkeerde batch: tik per stap op "Batch komt aan" en "Batch gaat weg" (in het tabblad Stappen).</p>
+    <div class="tscroll"><table><thead><tr><th>Stap</th><th>Komt aan</th><th>Gaat weg</th><th class="r">In stap</th></tr></thead><tbody>${S.rows.map(([st,c]) => `<tr><td>S${st.nr} ${esc(st.naam)}</td><td>${st.batchAan?klok(st.batchAan).slice(0,5):"–"}</td><td>${st.batchWeg?klok(st.batchWeg).slice(0,5):"–"}</td><td class="r num">${fmtT(c.batch)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nog geen stappen.</td></tr>`}</tbody></table></div>
+    <div class="kpis"><div class="kpi"><b>${S.doorBatch!=null?fmtT(S.doorBatch):"–"}</b><small>Doorlooptijd gemeten (eerste aankomst tot laatste vertrek)</small></div>
+      <div class="kpi"><b>${S.doorSchat!=null?fmtT(S.doorSchat):"–"}</b><small>Schatting: tussenvoorraad (${fmt(S.vrdTot,0)} ${E}) gedeeld door output per uur</small></div></div>
+  </section></div>`;
+  body.innerHTML = s;
+}
+function hbChart(S){
+  const R = S.rows.filter(([,c]) => c.per != null || c.werkelijk != null); if (!R.length) return `<p class="muted">Meet eerst cyclustijden of tel output, dan verschijnt hier de heartbeat.</p>`;
+  const max = Math.max(...R.map(([,c]) => Math.max(c.per||0, c.werkelijk||0)), S.takt||0) * 1.15 || 1;
+  const small = innerWidth < 600, fs = small ? 15 : 14, W = small ? 400 : 640, L = small ? 96 : 130, BW = W - L - (small ? 58 : 70), rowH = small ? 50 : 46, H = 30 + R.length * rowH + 10, x = v => L + v / max * BW;
+  let g = `<svg class="hbchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tijd per stuk per stap, vergeleken met de takt">`;
+  R.forEach(([st,c], i) => { const y = 24 + i*rowH, slow = S.slow && S.slow[0] === st;
+    g += `<text x="${L-10}" y="${y+18}" text-anchor="end" font-family="Fustat,Arial" font-size="${fs}" font-weight="${slow?700:500}" fill="#1B0E42">${esc((st.naam||"Stap").slice(0, small ? 11 : 16))}</text>`;
+    if (c.per != null){ g += `<rect x="${L}" y="${y+2}" width="${Math.max(2, x(c.per)-L)}" height="14" rx="4" fill="#1B0E42"/><text x="${x(c.per)+6}" y="${y+14}" font-family="Fustat,Arial" font-size="${fs-2}" fill="#5F567B">${fmtT(c.per)}</text>`; }
+    if (c.werkelijk != null){ g += `<rect x="${L}" y="${y+20}" width="${Math.max(2, x(c.werkelijk)-L)}" height="14" rx="4" fill="${slow?"#FF574E":"#F7A9A4"}"/><text x="${x(c.werkelijk)+6}" y="${y+32}" font-family="Fustat,Arial" font-size="${fs-2}" fill="#5F567B">${fmtT(c.werkelijk)}</text>`; }
+  });
+  if (S.takt){ const tx = x(S.takt); g += `<line x1="${tx}" y1="14" x2="${tx}" y2="${H-6}" stroke="#FFAB54" stroke-width="3" stroke-dasharray="6 4"/><text x="${tx}" y="11" text-anchor="middle" font-family="Fustat,Arial" font-size="${fs-2}" font-weight="700" fill="#1B0E42">takt ${fmtT(S.takt)}</text>`; }
+  return g + `</svg><div class="legend" style="border:0;padding:0"><span><i class="dot" style="background:#1B0E42"></i>Technisch (mediaan cyclus)</span><span><i class="dot" style="background:#FF574E"></i>Werkelijk, incl. stilstand (uit output-telling)</span>${S.takt?`<span><i class="dot" style="background:#FFAB54"></i>Takt</span>`:""}</div>`;
+}
+function renderHBUit(body){
+  const S = hbStats(A), E = esc(A.eenheid || "stuks");
+  const slowName = S.slow ? (S.slow[0].naam || "Stap") : null;
+  let s = `<div class="stack">`;
+  if (!S.takt) s += `<div class="notice">Vul bij Gegevens meting de beschikbare productietijd en het benodigde aantal in, dan rekent de app de takt uit.</div>`;
+  s += `<div class="kpis">
+    <div class="kpi"><b>${fmtT(S.takt)}</b><small>Takt per ${enk(E)} (beschikbare tijd ÷ benodigd aantal)</small></div>
+    <div class="kpi c"><b>${slowName?esc(slowName):"–"}</b><small>Langzaamste stap${S.slow?`: ${fmtT(S.slow[1].tempo)} per ${enk(E)}`:""}</small></div>
+    <div class="kpi"><b>${S.takt && S.slow ? (S.slow[1].tempo > S.takt ? "Nee" : "Ja") : "–"}</b><small>${S.takt && S.slow ? `Haalt de langzaamste stap de takt? (${fmt(S.slow[1].tempo / S.takt * 100,0)}% van de takt)` : "Haalt de langzaamste stap de takt?"}</small></div>
+    <div class="kpi"><b>${S.outRate?fmt(S.outRate,0):"–"}</b><small>${E} per uur aan het eind${S.lastOut?` (${esc(S.lastOut[0].naam)})`:""}</small></div>
+    <div class="kpi"><b>${S.doorBatch!=null?fmtT(S.doorBatch):S.doorSchat!=null?"± "+fmtT(S.doorSchat):"–"}</b><small>Doorlooptijd${S.doorBatch==null&&S.doorSchat!=null?" (schatting)":""}</small></div>
+  </div>
+  <section class="card stack"><h2>Heartbeat per stap</h2>${hbChart(S)}</section>
+  <section class="card stack"><h2>Per stap</h2><div class="tscroll"><table><thead><tr><th>Stap</th><th class="r">Cycli</th><th class="r">Mediaan cyclus</th><th class="r">${E}/cyclus</th><th class="r">Technisch per ${enk(E)}</th><th class="r">${E}/uur</th><th class="r">Werkelijk per ${enk(E)}</th><th class="r">Stilstand</th><th class="r">Tussenvoorraad</th></tr></thead><tbody>
+    ${S.rows.map(([st,c]) => `<tr><td>${S.slow&&S.slow[0]===st?"<b>":""}S${st.nr} ${esc(st.naam)}${S.slow&&S.slow[0]===st?"</b>":""}</td><td class="r num">${c.n}</td><td class="r num">${fmtT(c.med)}</td><td class="r num">${esc(st.perCyclus)}</td><td class="r num">${fmtT(c.per)}</td><td class="r num">${c.rate?fmt(c.rate,0):"–"}</td><td class="r num">${fmtT(c.werkelijk)}</td><td class="r num">${c.stilN}×${c.stilGemeten?` · ${fmtT(c.stilSec)}`:""}</td><td class="r num">${c.voorraadGem!=null?fmt(c.voorraadGem,0):"–"}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Nog geen stappen.</td></tr>`}
+  </tbody></table></div></section>`;
+  const RD = Object.entries(S.reden).sort((a,b) => b[1].n - a[1].n), totN = RD.reduce((a,[,v]) => a + v.n, 0);
+  s += `<section class="card stack"><h2>Stilstand per reden</h2>${RD.length ? `<div class="tscroll"><table><thead><tr><th>Reden</th><th class="r">Aantal</th><th class="r">Aandeel</th><th style="min-width:120px"></th><th class="r">Gemeten duur</th></tr></thead><tbody>${RD.map(([k,v]) => { const pc = v.n/totN*100; return `<tr><td>${esc(k)}</td><td class="r num">${v.n}</td><td class="r num">${fmt(pc,0)}%</td><td><div class="bar"><i style="width:${pc}%;background:#FF574E"></i></div></td><td class="r num">${v.gemeten?fmtT(v.sec)+` (${v.gemeten}×)`:"–"}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="muted">Nog geen stilstand genoteerd.</p>`}</section>`;
+  const TS = S.rows.filter(([st]) => st.tellingen.length > 1);
+  if (TS.length) s += `<section class="card stack"><h2>Output-ritme</h2>${TS.map(([st]) => `<h3>${esc(st.naam)}</h3><div class="tscroll"><table><thead><tr><th>Van</th><th>Tot</th><th class="r">${E}</th><th class="r">Per uur</th></tr></thead><tbody>${st.tellingen.slice(1).map((t,i) => { const prev = st.tellingen[i], h = (t.t - prev.t)/3600000; return `<tr><td>${klok(prev.t).slice(0,5)}</td><td>${klok(t.t).slice(0,5)}</td><td class="r num">${esc(t.n)}</td><td class="r num">${h>0?fmt(t.n/h,0):"–"}</td></tr>`; }).join("")}</tbody></table></div>`).join("")}</section>`;
+  if (S.om.length) s += `<section class="card stack"><h2>Omstellingen</h2><p style="margin:0">${S.om.length}× gemeten, mediaan <b>${fmtT(S.omMed)}</b>.</p></section>`;
+  body.innerHTML = s + `</div>`;
+}
+function hbMd(){
+  const S = hbStats(A), L = [], E = A.eenheid || "stuks";
+  const t = (h, rows) => { L.push("| " + h.join(" | ") + " |", "|" + h.map(() => "---").join("|") + "|"); rows.forEach(r => L.push("| " + r.map(x => String(x ?? "").replace(/\|/g,"/").replace(/\n/g," ")).join(" | ") + " |")); L.push(""); };
+  L.push(`# Heartbeat-analyse: ${A.naam}`, "");
+  L.push(`- Klant: ${P.klant||"-"}`, `- Locatie: ${P.locatie||"-"}`, `- Project: ${P.naam||"-"}`, `- Datum meting: ${A.datum||"-"}`, `- Observator: ${A.observator||"-"}`, `- Product dat draait: ${A.product||"-"}`, `- Eenheid: ${E}`);
+  L.push(`- Beschikbare productietijd: ${A.beschikbaarMin??"-"} min; benodigd aantal: ${A.gepland??"-"}; werkelijke productie: ${A.productie??"-"}`);
+  L.push(`- Wat speelde er die dag: ${A.dagType||"-"}${A.dagNotitie?` (${A.dagNotitie})`:""}`);
+  if (A.notities) L.push(`- Notities: ${A.notities.replace(/\n/g," ")}`);
+  L.push("", "Uitleg: cyclustijd = mediaan van gemeten cycli (start/stop). 'Technisch per stuk' = mediaan cyclus ÷ stuks per cyclus. 'Werkelijk per stuk' = 3600 ÷ output per uur uit de tellingen, dus inclusief stilstand. Takt = beschikbare tijd ÷ benodigd aantal. Doorlooptijd gemeten met een gemarkeerde batch; de schatting is tussenvoorraad ÷ output per uur. Dit is een meting van de huidige situatie, zonder aannames of scenario's.", "");
+  L.push("## Kerncijfers", "");
+  L.push(`- Takt: ${S.takt!=null?fmtT(S.takt)+" per "+enk(E):"niet ingevuld"}`);
+  if (S.slow) L.push(`- Langzaamste stap: ${S.slow[0].naam} (${fmtT(S.slow[1].tempo)} per ${enk(E)}, ${S.slow[1].werkelijk!=null?"werkelijk":"technisch"})${S.takt?`; ${fmt(S.slow[1].tempo/S.takt*100,0)}% van de takt`:""}`);
+  if (S.outRate) L.push(`- Output aan het eind: ${fmt(S.outRate,0)} ${E} per uur (${S.lastOut[0].naam})`);
+  L.push(`- Doorlooptijd: ${S.doorBatch!=null?fmtT(S.doorBatch)+" (gemeten)":S.doorSchat!=null?fmtT(S.doorSchat)+" (schatting)":"-"}`);
+  if (S.om.length) L.push(`- Omstellingen: ${S.om.length}× gemeten, mediaan ${fmtT(S.omMed)}`);
+  L.push("", "## Per stap", "");
+  t(["Stap","Cycli gemeten","Mediaan cyclus (s)",`${E} per cyclus`,"Technisch per stuk (s)",`${E} per uur`,"Werkelijk per stuk (s)","Stilstand (aantal)","Stilstand gemeten (s)","Tussenvoorraad gem.","Batch in stap (s)","Opmerking"],
+    S.rows.map(([st,c]) => [`S${st.nr} ${st.naam}`, c.n, c.med!=null?Math.round(c.med):"-", st.perCyclus, c.per!=null?fmt(c.per,1):"-", c.rate?fmt(c.rate,0):"-", c.werkelijk!=null?fmt(c.werkelijk,1):"-", c.stilN, c.stilGemeten?Math.round(c.stilSec):"-", c.voorraadGem!=null?fmt(c.voorraadGem,0):"-", c.batch!=null?Math.round(c.batch):"-", st.opmerking||"-"]));
+  L.push("## Stilstand per reden", "");
+  t(["Reden","Aantal","Gemeten duur (s)"], Object.entries(S.reden).sort((a,b)=>b[1].n-a[1].n).map(([k,v]) => [k, v.n, v.gemeten?Math.round(v.sec):"-"]));
+  L.push("## Gemeten cycli (s)", "");
+  for (const st of A.stappen) if (st.cycli.length) L.push(`- ${st.naam}: ${st.cycli.map(c => c.sec).join(", ")}`);
+  L.push("", "## Output-tellingen", "");
+  for (const st of A.stappen) if (st.tellingen.length) L.push(`- ${st.naam}: ${st.tellingen.map((x,i) => klok(x.t).slice(0,5) + (i ? ` +${x.n}` : " start")).join("; ")}`);
+  L.push("", "## Tussenvoorraad", "");
+  for (const st of A.stappen) if (st.voorraad.length) L.push(`- Na ${st.naam}: ${st.voorraad.map(v => klok(v.t).slice(0,5) + " " + v.n).join("; ")}`);
+  if (A.omstellingen.length){ L.push("", "## Omstellingen", ""); t(["Start","Van","Naar","Duur (s)"], S.om.map(o => [klok(o.start).slice(0,5), o.van||"-", o.naar||"-", o.sec])); }
+  L.push("", "## Vraag aan Claude", "");
+  L.push("Werk deze meting uit tot een heartbeat-analyse in de Ubrands-stijl: titel = onderwerp, ondertitel = conclusie in één zin, korte concrete zinnen, bron per observatie (data / vloer / gesprek). Geef: 1) de langzaamste stap en of die de takt haalt, 2) het verschil tussen technische en werkelijke tijd per stap en waar dat vandaan komt, 3) stilstand per reden, 4) tussenvoorraad en doorlooptijd, 5) omstellingen, 6) verbeterpunten ingedeeld als quick win (Q), verbeterlijn (L), doen als het past (P) en niet nu (N). Doe geen aannames die niet uit de data volgen; benoem ontbrekende gegevens. Scenario's (zoals 2× omzet) alleen apart en duidelijk als scenario.");
+  return L.join("\n");
+}
+function hbCsv(){
+  const q = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  const rows = [["Stap","Soort","Tijdstip","Waarde","Eenheid","Reden / toelichting"]];
+  for (const st of A.stappen){
+    for (const c of st.cycli) rows.push([st.naam, "cyclus", klok(c.start), c.sec, "s", ""]);
+    for (const x of st.stil) rows.push([st.naam, "stilstand", x.start?klok(x.start):"", x.sec ?? "", x.sec!=null?"s":"geturfd", x.reden]);
+    st.tellingen.forEach((x,i) => rows.push([st.naam, "telling", klok(x.t), i ? x.n : 0, A.eenheid||"stuks", i ? "sinds vorige telling" : "start"]));
+    for (const v of st.voorraad) rows.push([st.naam, "tussenvoorraad", klok(v.t), v.n, A.eenheid||"stuks", ""]);
+    if (st.batchAan) rows.push([st.naam, "batch komt aan", klok(st.batchAan), "", "", ""]);
+    if (st.batchWeg) rows.push([st.naam, "batch gaat weg", klok(st.batchWeg), "", "", ""]);
+  }
+  for (const o of A.omstellingen) if (o.sec != null) rows.push(["", "omstelling", klok(o.start), o.sec, "s", `${o.van||"A"} → ${o.naar||"B"}`]);
+  return "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n");
+}
+function renderHBExport(body){
+  const text = hbMd();
+  body.innerHTML = `<div class="grid g2" style="align-items:start">
+    <section class="card stack"><h2>Naar Claude</h2><p>Kopieer deze tekst en plak hem in een Claude-chat, of download hem als bestand. Er staat al een vraag onderaan die de analyse in Ubrands-stijl laat uitwerken.</p>
+      <div class="row"><button class="pri" id="cp">Tekst kopiëren</button><button id="dlmd">Download .md</button></div>
+      <textarea class="mdbox" id="mdbox" readonly aria-label="Exporttekst">${esc(text)}</textarea></section>
+    <section class="card stack"><h2>Andere bestanden</h2><div class="row"><button id="dlcsv">Alle metingen als CSV (Excel)</button></div>
+      <p class="muted">Een back-up van het hele project maak je op de projectpagina.</p></section></div>`;
+  $("#cp").onclick = async () => { try{ await navigator.clipboard.writeText(text); toast("Gekopieerd. Plak het in Claude."); }catch(e){ const t = $("#mdbox"); t.focus(); t.select(); toast("Tekst is geselecteerd. Kopieer met Ctrl+C of via het menu."); } };
+  $("#dlmd").onclick = () => saveFile(slug(A.naam) + ".md", text);
+  $("#dlcsv").onclick = () => saveFile(slug(A.naam) + "-metingen.csv", hbCsv());
+}
+function bindHB(body){
+  const rerender = () => { const y = scrollY; if (tab === "stappen") renderStappen(body); else if (tab === "omstel") renderOmstel(body); else if (tab === "uitkomst") renderHBUit(body); scrollTo(0, y); };
+  body.oninput = e => {
+    const el = e.target;
+    if (el.dataset.a){ const k = el.dataset.a; A[k] = ["beschikbaarMin","gepland","productie"].includes(k) ? (el.value === "" ? null : Math.max(0, parseFloat(el.value)||0)) : el.value; touchA(); if (k === "naam"){ crumbs(); $("h1").textContent = A.naam; } return; }
+    const st = A.stappen.find(x => x.id === el.closest("[data-sid]")?.dataset.sid);
+    if (st && el.dataset.k){ const k = el.dataset.k; st[k] = k === "perCyclus" ? (parseFloat(String(el.value).replace(",", ".")) || 1) : el.value; touchA();
+      if (k === "naam") $(`[data-sid="${st.id}"] .main b`).textContent = st.naam || "Nieuwe stap"; }
+  };
+  body.onchange = e => { if (e.target.dataset.a === "dagType"){ A.dagType = e.target.value; touchA(); } };
+  body.onclick = e => {
+    const b = e.target.closest("[data-act]"); if (!b) return; const act = b.dataset.act;
+    const st = A.stappen.find(x => x.id === b.closest("[data-sid]")?.dataset.sid), i = +b.dataset.i;
+    const val = sel => { const inp = $(`[data-in="${sel}"]`, b.closest("[data-sid]") || body); return inp ? inp.value.trim() : ""; };
+    switch (act){
+      case "newstap": { const x = newStap(A); A.stappen.push(x); openStap = x.id; touchA(); rerender(); setTimeout(() => $(`[data-sid="${x.id}"] [data-k="naam"]`)?.focus(), 30); return; }
+      case "snelstap": { A.stappen.push(newStap(A, b.dataset.v)); touchA(); rerender(); return; }
+      case "snelalle": { for (const n of STAP_SNEL) A.stappen.push(newStap(A, n)); touchA(); rerender(); return; }
+      case "toggle": { openStap = openStap === st.id ? null : st.id; rerender(); return; }
+      case "delstap": confirmIn(b.parentElement, "Stap wissen?", () => { A.stappen = A.stappen.filter(x => x !== st); openStap = null; touchA(); rerender(); }); return;
+      case "meetc": if (!canStart()) return; st.lopend = Date.now(); break;
+      case "stopc": { if (!st.lopend) return; const sec = durSec(st.lopend); st.cycli.push({start:st.lopend, sec}); st.lopend = null;
+        toast(`Cyclus ${fmtT(sec)}. Mediaan ${fmtT(median(st.cycli.map(c => c.sec)))} (${st.cycli.length} van 10–20).`); break; }
+      case "annc": st.lopend = null; break;
+      case "delc": st.cycli.splice(i, 1); break;
+      case "turfstil": st.stil.push({reden:b.dataset.v, start:Date.now(), sec:null}); toast(`Stilstand geturfd: ${b.dataset.v}.`); break;
+      case "meetstil": if (!canStart()) return; st.lopendStil = Date.now(); break;
+      case "stopstil": { if (!st.lopendStil) return; const sec = durSec(st.lopendStil); st.stil.push({reden:b.dataset.v, start:st.lopendStil, sec}); st.lopendStil = null; toast(`Stilstand ${fmtT(sec)}: ${b.dataset.v}.`); break; }
+      case "annstil": st.lopendStil = null; break;
+      case "delstil": st.stil.splice(i, 1); break;
+      case "tstart": st.tellingen.push({t:Date.now(), n:0}); break;
+      case "tel": { const n = parseFloat(val("tel")); if (!(n >= 0)){ toast("Vul eerst het aantal in."); $('[data-in="tel"]', b.closest("[data-sid]"))?.focus(); return; } st.tellingen.push({t:Date.now(), n}); break; }
+      case "deltel": st.tellingen.splice(i, 1); break;
+      case "vrd": { const n = parseFloat(val("vrd")); if (!(n >= 0)){ toast("Vul eerst het aantal in."); return; } st.voorraad.push({t:Date.now(), n}); break; }
+      case "delvrd": st.voorraad.splice(i, 1); break;
+      case "baan": st.batchAan = Date.now(); break;
+      case "bweg": st.batchWeg = Date.now(); break;
+      case "breset": st.batchAan = st.batchWeg = null; break;
+      case "meetom": { if (!canStart()) return; A.omstellingen.push({id:uid(), van:val("omvan"), naar:val("omnaar"), lopend:Date.now(), start:null, sec:null}); break; }
+      case "stopom": { const o = A.omstellingen.find(x => x.lopend); if (!o) return; o.start = o.lopend; o.sec = durSec(o.lopend); o.lopend = null; toast(`Omstelling ${fmtT(o.sec)}.`); break; }
+      case "annom": A.omstellingen = A.omstellingen.filter(x => !x.lopend); break;
+      case "delom": A.omstellingen.splice(i, 1); break;
+      default: return;
+    }
+    touchA(); rerender();
+  };
+  body.onkeydown = e => { if ((e.key==="Enter"||e.key===" ") && e.target.matches("[data-act=toggle][role=button]")){ e.preventDefault(); e.target.click(); } };
+}
 
 /* ================= start ================= */
 (async function start(){
